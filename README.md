@@ -57,3 +57,30 @@ host, Docker administrator or running process. Never share this volume with Cadd
 
 Run `./test-offline` to test startup failures with a dummy device, temporary
 storage and networking disabled. Docker may pull the pinned image first.
+
+## Maintenance and recovery
+
+Read [Recovery](RECOVERY.md) **before a BIOS update**. It covers independent
+signers, encrypted backups, recovery drills and replacement after a TPM clear.
+Maintenance uses Python 3.10+ and the standard library. Install age 1.3+
+for backups and restores. Routine signing only needs the shell script and Docker.
+
+| Command | Effect |
+| --- | --- |
+| `./signer doctor` | Open a copy of state with the TPM in a network-disabled container |
+| `./signer identity` | Print a public JSON inventory record from online status |
+| `./signer preflight` | Check the local TPM, online signing status and another listed signer |
+| `./signer backup` | Archive state and history with age encryption |
+| `./signer restore` | Populate a fresh volume and run offline diagnostics |
+| `./signer recover` | Archive the old volume and enroll a replacement with explicit consent |
+
+Use `--help` after a maintenance command for its arguments. The scripts assume a
+local Docker daemon and exclusive use of their named volumes. Never give
+untrusted users Docker access. This is an independent project. Review and test
+it on disposable infrastructure before relying on it for recovery.
+
+## Local checks
+
+Run `shellcheck signer test-offline`, `./test-offline` and
+`python3 -B -m unittest -v`. Python tests use disposable age keys and mock
+Docker. Never commit state directories, USB transfers, backups or credentials.

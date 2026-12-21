@@ -1,23 +1,33 @@
 #!/bin/sh
 set -eu
 
+image=tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+volume=${SIGNER_VOLUME:-tailnet-lock-state}
+case "$volume" in
+    tailnet-lock-state|tailnet-lock-state-?*) ;;
+    *) echo "Invalid signer volume" >&2; exit 2 ;;
+esac
+case "$volume" in *[!a-zA-Z0-9_.-]*) exit 2 ;; esac
+
 case ${1:-} in
+    backup|restore|recover|identity|preflight|doctor)
+        exec python3 -B "$(dirname "$0")/maintenance.py" "$image" "$volume" "$@" ;;
     enroll) [ "$#" -eq 1 ] || exit 2 ;;
     sign) case ${2:-} in nodekey:*) ;; *) echo "Expected a public nodekey" >&2; exit 2 ;; esac ;;
     status|log|add|remove|init|revoke-keys) ;;
     *)
-        echo "Usage: $0 enroll | status | log | sign ... | add ... | remove ... | init ... | revoke-keys ..." >&2
+        echo "Usage: $0 doctor | identity | preflight | backup | restore | recover | enroll | status | log | sign ... | add ... | remove ... | init ... | revoke-keys ..." >&2
         exit 2 ;;
 esac
 
 # A fixed name prevents concurrent writers to the same persistent identity.
 exec docker run --rm --init --name tailnet-lock-signer \
     --device /dev/tpmrm0:/dev/tpmrm0:rw \
-    --mount type=volume,src=tailnet-lock-state,dst=/var/lib/tailscale \
+    --mount type=volume,src="$volume",dst=/var/lib/tailscale \
     --read-only --tmpfs /tmp:mode=1777 --tmpfs /run \
     --cap-drop ALL --security-opt no-new-privileges --ulimit core=0 \
     --log-driver none --entrypoint /bin/sh \
-    tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c \
+    "$image" \
     -eu -c '
     umask 077
     dir=/var/lib/tailscale
