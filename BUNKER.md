@@ -1,0 +1,101 @@
+# Experimental offline signing over USB
+
+**Lab use only.** A native Tailscale authority has accepted a test signature
+and a subsequent rotation locally. Live acceptance of a submission by a
+separate relay is unverified. Keep independent recovery signers. Do not
+grant this experimental key authority over a production tailnet.
+
+The offline machine creates its own TPM-sealed Tailnet Lock key. It does
+not join the tailnet. The online machine runs a separate, ordinary tsnet
+node. Its control connection submits a signed response using the unstable
+Tailscale v1.106.4 Noise transport. Control may reject this separation.
+The stock CLI combines signing and submission and lacks this detached flow.
+
+## Build and provision
+
+Build on a trusted Linux host for the target platform with Go 1.27.4.
+Verify the binary against a trusted build before running it offline.
+
+```sh
+go mod verify
+go test ./...
+CGO_ENABLED=0 go build -o bin/bunker ./bunker
+```
+
+Keep the offline machine physically disconnected. Use a protected **local**
+directory on the offline machine. Do not put the state on removable media.
+
+```sh
+umask 077
+./bin/bunker init "$HOME/bunker-keys"
+./bin/bunker public "$HOME/bunker-keys"
+```
+
+The printed tlpub key is the public signer pin. Compare it independently on
+both machines and keep it in inventory. Use an existing trusted signer in a
+disposable locked tailnet to run `./signer add tlpub:...` for that key.
+A trusted key grants broad Tailnet Lock authority even though the tool only
+offers node signing. Use one key per tailnet. The key is unsealed in RAM while
+signing. TPM loss requires replacement through another trusted signer.
+
+On the online machine, create a separate local directory for the relay.
+Its ordinary tsnet credentials use file storage. Protect the directory and
+use encrypted storage. Never point this command at signer state.
+
+```sh
+umask 077
+mkdir -m 700 "$HOME/lock-relay"
+./bin/bunker relay "$HOME/lock-relay"
+```
+
+Follow the login URL and authorize the relay as an ordinary node via a
+surviving signer. Never add its tlpub to the trusted signing keys.
+
+## Transfer one request
+
+Use dedicated removable media. Disable automount and autorun. Mount with
+nodev,nosuid,noexec where supported. USB controllers and filesystem parsers
+remain an attack surface. Never run commands or binaries from the transfer
+drive. Work in fresh local directories and copy only the named text files.
+Never redirect output into paths supplied by removable media.
+
+1. **Online**. Obtain the exact node and rotation keys from the requesting
+   device. Generate a request, substituting both full public keys.
+
+   ```sh
+   ./bin/bunker request nodekey:... tlpub:... > request.transfer
+   ```
+
+2. **Offline**. Copy the request to the disconnected machine. Verify both
+   displayed keys against the requesting device through a separate trusted
+   channel. A request alone proves nothing. Type SIGN only if both match.
+
+   ```sh
+   ./bin/bunker sign "$HOME/bunker-keys" request.transfer > response.transfer
+   ```
+
+3. **Online**. Carry back only the response. Use the previously recorded
+   offline public key as the pin. Compare both displayed keys again.
+   Type SUBMIT only for the intended device.
+
+   ```sh
+   pin='tlpub:...'
+   ./bin/bunker verify response.transfer "$pin"
+   ./bin/bunker submit response.transfer "$pin" "$HOME/lock-relay"
+   ```
+
+4. Confirm actual authorization with `tailscale lock status` on the target
+   device. If control refuses the relay, retain the error and use a regular
+   trusted signer. Never move the offline key to the relay.
+
+The transfer format is a single bounded ASCII line containing a version,
+node key and rotation key. Responses append the signer public key and native
+signature. The signature covers Tailscale's direct authorization fields.
+There is no expiry, nonce, hostname or tailnet binding. Treat signed responses
+as reusable authorizations. The offline tool has no current trust or revocation
+information. It cannot perform live maintenance, removal or recovery. The
+Docker volume recovery commands apply only to the regular on-demand signer.
+
+For testing, `BUNKER_TEST_TPM=1 go test -count=1 ./bunker` opts into a real
+TPM round trip using a temporary key directory. Default Go tests require
+neither TPM access nor a live control plane.

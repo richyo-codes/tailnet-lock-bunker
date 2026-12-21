@@ -84,3 +84,9 @@ it on disposable infrastructure before relying on it for recovery.
 Run `shellcheck signer test-offline`, `./test-offline` and
 `python3 -B -m unittest -v`. Python tests use disposable age keys and mock
 Docker. Never commit state directories, USB transfers, backups or credentials.
+
+## Optional offline signing prototype
+
+[Bunker mode](BUNKER.md) carries a node approval request and native signature
+between machines over USB. It has a separate key and an experimental online
+relay. Live relay submission remains unverified. Keep this on a test tailnet.
