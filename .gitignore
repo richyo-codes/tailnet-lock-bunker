@@ -4,3 +4,4 @@ __pycache__/
 *.state*
 *.transfer
 /bin/
+/bunker-image.tar

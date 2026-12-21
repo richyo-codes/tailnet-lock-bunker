@@ -1,0 +1,9 @@
+**
+!go.mod
+!go.sum
+!bunker/
+bunker/**
+!bunker/main.go
+!bunker/main_test.go
+!maintenance.py
+!container_tasks.py

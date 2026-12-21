@@ -1,0 +1,39 @@
+#!/bin/sh
+# No TPM, real signer volumes or network connections required after build.
+set -eu
+cd "$(dirname "$0")"
+umask 077
+tmp=$(mktemp -d /dev/shm/lock-test.XXXXXXXX)
+trap 'rm -f "$tmp/key" "$tmp/archive" "$tmp/request" "$tmp/public"; rmdir "$tmp"' EXIT
+tools=tailnet-lock-tools:local
+isolated() {
+    docker run --rm --pull=never --network none --read-only --tmpfs /state \
+        --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges "$@"
+}
+
+./container keygen "$tmp/key" 2>"$tmp/public"
+recipient=$(sed -n 's/^Public key: //p' "$tmp/public")
+[ -n "$recipient" ]
+if ./container keygen "$tmp/key" 2>/dev/null; then exit 1; fi
+chmod 0444 "$tmp/key"
+# shellcheck disable=SC2016
+isolated --entrypoint sh "$tools" -eu -c '
+    mkdir /state/history
+    echo test > /state/history/record
+    echo "{\"key\":{\"Private\":\"AQ==\",\"Public\":\"Ag==\"},\"data\":\"Aw==\",\"nonce\":\"BA==\"}" > /state/tailscaled.state
+    python3 -B /opt/signer/container_tasks.py backup "$1"
+' test "$recipient" > "$tmp/archive"
+# shellcheck disable=SC2016
+isolated -i -v "$tmp/key:/recovery.key:ro,Z" --entrypoint sh "$tools" -eu -c '
+    python3 -B /opt/signer/container_tasks.py restore
+    test "$(cat /state/history/record)" = test
+    test -s /state/tailscaled.state
+' < "$tmp/archive"
+echo "PASS encrypted archive round trip"
+
+node=nodekey:$(printf '%064d' 1)
+rotation=tlpub:$(printf '%064d' 2)
+./container bunker request "$node" "$rotation" > "$tmp/request"
+grep -Fxq "tailnet-lock-direct-v1 $node $rotation" "$tmp/request"
+if ./container bunker verify "$tmp/request" "$rotation" 2>/dev/null; then exit 1; fi
+echo "PASS request creation and unsigned response rejection"

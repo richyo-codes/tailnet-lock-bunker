@@ -82,10 +82,7 @@ def backup(image, volume, archive, recipient):
     print(f"Saved {volume} to {archive}", file=sys.stderr)
 
 
-def doctor(image, volume):
-    # Exercise daemon startup on a throwaway copy. No sign-in or network access.
-    snapshot(image, volume)
-    container(image, volume, """
+DOCTOR_SCRIPT = """
         mkdir -p /run/tailscale /tmp/check
         cp tailscaled.state /tmp/check/
         tailscaled --tun=userspace-networking --statedir=/tmp/check \
@@ -99,7 +96,13 @@ def doctor(image, volume):
             sleep 0.1
         done
         exit 1
-    """, tpm=True)
+    """
+
+
+def doctor(image, volume):
+    # Exercise daemon startup on a throwaway copy. No sign-in or network access.
+    snapshot(image, volume)
+    container(image, volume, DOCTOR_SCRIPT, tpm=True)
     print(f"{volume}: offline daemon accepted the state copy", file=sys.stderr)
 
 

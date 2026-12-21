@@ -7,6 +7,12 @@ container when the command exits. The named volume `tailnet-lock-state` persists
 the identity and Tailnet Lock history. No background service or restart policy
 is installed.
 
+## Docker-only workflow
+
+See [Docker and TPM passthrough](DOCKER.md) to build the images and run
+signing, diagnostics, encrypted recovery and USB Bunker Mode without host Go,
+Python or age. Start with `./container build` and `./test-container`.
+
 ## First use
 
 Use a trusted Linux Docker host with TPM 2.0 at `/dev/tpmrm0`. Check your Docker

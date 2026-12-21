@@ -1,0 +1,122 @@
+#!/bin/sh
+# Host orchestration only. Do not mount the Docker daemon socket.
+set -eu
+umask 077
+root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+tools=tailnet-lock-tools:local
+bunker=tailnet-lock-bunker:local
+state=${SIGNER_VOLUME:-tailnet-lock-state}
+die() { echo "$*" >&2; exit 2; }
+case "$state" in tailnet-lock-state|tailnet-lock-state-?*) ;; *) die "Invalid volume" ;; esac
+case "$state" in *[!a-zA-Z0-9_.-]*) die "Invalid volume" ;; esac
+
+run() {
+    docker run --rm --pull=never --init --read-only --tmpfs /tmp --tmpfs /run \
+        --cap-drop ALL --security-opt no-new-privileges --ulimit core=0 \
+        --log-driver none "$@"
+}
+
+offline() {
+    run --network none --name tailnet-lock-signer "$@"
+}
+
+# Stage one file on local RAM-backed storage. Private SELinux relabeling
+# applies only to this temporary copy, never to the user's files or USB.
+stage_input() {
+    [ -f "$1" ] && [ ! -L "$1" ] || die "Expected a local regular file"
+    staging=$(mktemp -d /dev/shm/lock-input.XXXXXXXX)
+    trap 'rm -f "$staging/input"; rmdir "$staging"' EXIT
+    trap 'exit 130' HUP INT TERM
+    cat < "$1" > "$staging/input"
+    # The parent directory stays 0700. Container root may be remapped.
+    chmod 0444 "$staging/input"
+    mount="$staging/input:$2:ro,Z"
+}
+
+doctor() {
+    offline --device /dev/tpmrm0:/dev/tpmrm0:rw \
+        --mount "type=volume,src=$1,dst=/state,readonly" "$tools" doctor
+}
+
+backup() {
+    (set -C
+     offline --mount "type=volume,src=$state,dst=/state,readonly" \
+        "$tools" backup "$2" > "$1")
+}
+
+fresh() {
+    case "$1" in *[!a-zA-Z0-9_.-]*) die "Invalid volume" ;; esac
+    case "$1" in tailnet-lock-state-?*) ;; *) die "Use tailnet-lock-state-NAME" ;; esac
+    [ "$1" != "$state" ] || die "Choose another volume"
+    volumes=$(docker volume ls -q)
+    if printf '%s\n' "$volumes" | grep -Fxq "$1"; then die "Volume already exists"; fi
+}
+
+case ${1:-} in
+    build)
+        docker pull tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+        docker build --target tools -t "$tools" "$root"
+        docker build --target bunker -t "$bunker" "$root" ;;
+    enroll|status|log|sign|add|remove|init|revoke-keys)
+        exec "$root/signer" "$@" ;;
+    doctor) doctor "$state" ;;
+    identity|preflight)
+        if [ "$1" = preflight ]; then doctor "$state"; fi
+        report=$("$root/signer" status --json=1)
+        printf '%s\n' "$report" | offline -i "$tools" "$1" "$state" ;;
+    keygen)
+        [ "$#" -eq 2 ] || die "keygen KEYFILE"
+        set -C
+        offline --entrypoint age-keygen "$tools" > "$2" ;;
+    backup)
+        [ "$#" -eq 4 ] && [ "$3" = --recipient ] || die "backup ARCHIVE --recipient AGE_PUBLIC_KEY"
+        backup "$2" "$4" ;;
+    restore)
+        [ "$#" -eq 6 ] && [ "$3" = --identity ] && [ "$5" = --new-volume ] ||
+            die "restore ARCHIVE --identity KEYFILE --new-volume NAME"
+        fresh "$6"
+        stage_input "$4" /recovery.key
+        offline -i -v "$mount" --mount "type=volume,src=$6,dst=/state" \
+            "$tools" restore < "$2"
+        doctor "$6"
+        echo "To select the restored volume: export SIGNER_VOLUME=$6" ;;
+    recover)
+        [ "$#" -eq 7 ] && [ "$3" = --recipient ] && [ "$5" = --new-volume ] && [ "$7" = --enroll ] ||
+            die "recover ARCHIVE --recipient AGE_PUBLIC_KEY --new-volume NAME --enroll"
+        fresh "$6"
+        backup "$2" "$4"
+        echo "Retaining original volume. To select replacement: export SIGNER_VOLUME=$6"
+        SIGNER_VOLUME=$6 exec "$root/signer" enroll ;;
+    bunker)
+        shift
+        case ${1:-} in
+            init|public|sign)
+                action=$1
+                shift
+                if [ "$action" = sign ]; then
+                    [ "$#" -eq 1 ] || die "bunker sign REQUEST"
+                    stage_input "$1" /input
+                    set -- -i -v "$mount" "$bunker" sign /keys /input
+                else
+                    [ "$#" -eq 0 ] || die "Unexpected arguments"
+                    set -- "$bunker" "$action" /keys
+                fi
+                run --network none --name tailnet-lock-bunker --device /dev/tpmrm0:/dev/tpmrm0:rw \
+                    --mount type=volume,src=tailnet-lock-bunker-keys,dst=/keys "$@" ;;
+            request) run --network none "$bunker" "$@" ;;
+            verify|submit)
+                [ "$#" -eq 3 ] || die "bunker $1 RESPONSE SIGNER_PIN"
+                stage_input "$2" /input
+                if [ "$1" = verify ]; then
+                    run --network none -v "$mount" "$bunker" verify /input "$3"
+                else
+                    run -i --name tailnet-lock-relay -v "$mount" \
+                        --mount type=volume,src=tailnet-lock-relay,dst=/relay \
+                        "$bunker" submit /input "$3" /relay
+                fi ;;
+            relay) run --name tailnet-lock-relay --mount type=volume,src=tailnet-lock-relay,dst=/relay \
+                       "$bunker" relay /relay ;;
+            *) die "bunker init | public | request | sign | verify | relay | submit" ;;
+        esac ;;
+    *) die "Usage: ./container build | enroll | status | doctor | identity | preflight | keygen | backup | restore | recover | bunker ..." ;;
+esac
