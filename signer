@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+
+case ${1:-} in
+    enroll) [ "$#" -eq 1 ] || exit 2 ;;
+    sign) case ${2:-} in nodekey:*) ;; *) echo "Expected a public nodekey" >&2; exit 2 ;; esac ;;
+    status|log|add|remove|init|revoke-keys) ;;
+    *)
+        echo "Usage: $0 enroll | status | log | sign ... | add ... | remove ... | init ... | revoke-keys ..." >&2
+        exit 2 ;;
+esac
+
+# A fixed name prevents concurrent writers to the same persistent identity.
+exec docker run --rm --init --name tailnet-lock-signer \
+    --device /dev/tpmrm0:/dev/tpmrm0:rw \
+    --mount type=volume,src=tailnet-lock-state,dst=/var/lib/tailscale \
+    --read-only --tmpfs /tmp:mode=1777 --tmpfs /run \
+    --cap-drop ALL --security-opt no-new-privileges --ulimit core=0 \
+    --log-driver none --entrypoint /bin/sh \
+    tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c \
+    -eu -c '
+    umask 077
+    dir=/var/lib/tailscale
+    if [ "$1" != enroll ] && [ ! -s "$dir/tailscaled.state" ]; then
+        echo "No signer state. Check the Docker volume before running enroll." >&2
+        exit 1
+    fi
+
+    mkdir -p /var/run/tailscale
+    tailscaled --tun=userspace-networking --statedir="$dir" --encrypt-state=true --no-logs-no-support &
+    daemon=$!
+    cleanup() {
+        kill "$daemon" 2>/dev/null || :
+        wait "$daemon" || :
+    }
+    trap cleanup EXIT
+    trap "exit 130" INT TERM HUP
+    for i in $(seq 1 100); do
+        [ ! -S /var/run/tailscale/tailscaled.sock ] || break
+        kill -0 "$daemon" 2>/dev/null || exit 1
+        sleep 0.1
+    done
+    [ -S /var/run/tailscale/tailscaled.sock ] || { echo "Daemon startup timed out" >&2; exit 1; }
+
+    if [ "$1" = enroll ]; then
+        timeout 300 tailscale up --hostname=tailnet-lock-signer --accept-dns=false --shields-up
+        set -- status
+    fi
+    tailscale wait --timeout=60s
+    timeout 120 tailscale lock "$@"
+' signer "$@"

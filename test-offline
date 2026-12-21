@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/check"; rmdir "$tmp"' EXIT
+sed -e 's@/dev/tpmrm0:@/dev/null:@' \
+    -e 's/--name tailnet-lock-signer/--network none/' \
+    -e 's/type=volume,src=tailnet-lock-state/type=tmpfs/' signer > "$tmp/check"
+if grep -Eq 'tailnet-lock-state|--device /dev/tpm' "$tmp/check"; then exit 1; fi
+grep -q -- '--network none' "$tmp/check"
+expect_failure() {
+    if output=$(sh "$tmp/check" "$1" 2>&1); then exit 1; fi
+    case "$output" in
+        *"$2"*) echo "PASS $1" ;;
+        *) echo "$output" >&2; exit 1 ;;
+    esac
+}
+expect_failure status 'No signer state'
+expect_failure enroll 'TPM is not accessible'
+expect_failure invalid 'Usage:'
+expect_failure sign 'Expected a public nodekey'
