@@ -28,6 +28,11 @@ jobs:
           go mod verify
           go test -mod=readonly ./...
           go vet -mod=readonly ./...
+      - name: Create and reopen a key on a disposable TPM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y swtpm
+          ./test-swtpm
       - name: Package Linux binaries
         env:
           REF_TYPE: ${{ github.ref_type }}

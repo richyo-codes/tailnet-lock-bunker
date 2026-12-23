@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Run the Bunker key round trip against a fresh software TPM on Linux."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+
+# The pinned Tailscale Linux transport opens hardware device files. Replace
+# only that transport for this test build, keeping the production store.
+TRANSPORT = """package tpm
+
+import (
+    "net"
+    "os"
+
+    "github.com/google/go-tpm/tpm2/transport"
+)
+
+func open() (transport.TPMCloser, error) {
+    conn, err := net.Dial("unix", os.Getenv("BUNKER_TEST_SOCKET"))
+    if err != nil {
+        return nil, err
+    }
+    return transport.FromReadWriteCloser(conn), nil
+}
+"""
+
+
+def main():
+    os.chdir(Path(__file__).resolve().parent)
+    with tempfile.TemporaryDirectory(prefix="bunker-", dir="/tmp") as tmp:
+        root = Path(tmp)
+        for name in ("go.mod", "go.sum"):
+            shutil.copyfile(name, root / name)
+        (root / "bunker").mkdir()
+        for source in Path("bunker").glob("*.go"):
+            shutil.copyfile(source, root / source)
+        subprocess.run(["go", "mod", "vendor"], cwd=root, check=True)
+        transport = root / "vendor/tailscale.com/feature/tpm/tpm_linux.go"
+        if not transport.is_file():
+            raise SystemExit("Expected Tailscale's Linux TPM transport")
+        transport.write_text(TRANSPORT)
+        socket = root / "tpm.sock"
+        tpm = subprocess.Popen([
+            "swtpm", "socket", "--tpm2", "--tpmstate", f"dir={root}",
+            "--server", f"type=unixio,path={socket}", "--flags", "not-need-init,startup-clear",
+        ])
+        try:
+            for _ in range(100):
+                if tpm.poll() is not None:
+                    raise SystemExit("swtpm exited during startup")
+                if socket.is_socket():
+                    break
+                time.sleep(0.05)
+            else:
+                raise SystemExit("Timed out waiting for swtpm")
+            subprocess.run([
+                "go", "test", "-mod=vendor", "-count=1",
+                "-v", "-run", "^TestTPM$", "./bunker",
+            ], cwd=root, check=True, env=dict(os.environ, BUNKER_TEST_TPM="1", BUNKER_TEST_SOCKET=str(socket)))
+        finally:
+            tpm.terminate()
+            tpm.wait()
+
+
+if __name__ == "__main__":
+    main()
