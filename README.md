@@ -13,6 +13,33 @@ See [Docker and TPM passthrough](DOCKER.md) to build the images and run
 signing, diagnostics, encrypted recovery and USB Bunker Mode without host Go,
 Python or age. Start with `./container build` and `./test-container`.
 
+## Terminal console
+
+Build the Docker images with `./container build`, then run
+`go run ./cmd/tailbunker -container ./container` from this checkout.
+The console starts idle. Move with ↑/↓, press Enter to open an operation,
+Esc to cancel or return, and q at the menu to quit. Status and peer listings
+start a disposable signer on demand. Pending approvals lists filtered peers,
+which can include invalid signatures. Verify the complete node and rotation
+keys with the requesting device before typing `SIGN`.
+
+Pass `-config /path/to/settings.json` for persistent settings. For example,
+
+```json
+{
+  "Mode": "Local",
+  "Container": "/opt/tailbunker/container",
+  "SignerHostname": "example-signer",
+  "RelayHostname": "example-relay"
+}
+```
+
+Use a trusted launcher path. The hostname environment variables override
+the file. The console records operations, outcomes and short node key
+fingerprints in `$XDG_STATE_HOME/tailbunker/audit.jsonl` (default
+`~/.local/state/tailbunker/audit.jsonl`). An interrupted operation can leave
+a start record without an outcome. Check current status before retrying.
+
 ## First use
 
 Use a trusted Linux Docker host with TPM 2.0 at `/dev/tpmrm0`. Check your Docker

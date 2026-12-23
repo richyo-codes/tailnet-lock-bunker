@@ -1,0 +1,84 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+var node = "nodekey:" + strings.Repeat("1", 64)
+var rotation = "tlpub:" + strings.Repeat("2", 64)
+
+func testModel(t *testing.T) *model {
+	t.Helper()
+	dir := t.TempDir()
+	wrapper := filepath.Join(dir, "container")
+	if err := os.WriteFile(wrapper, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return newModel(config{Container: wrapper, Audit: filepath.Join(dir, "audit")})
+}
+func press(m *model, code rune) tea.Cmd {
+	k := tea.KeyPressMsg{Code: code}
+	if code >= ' ' && code < 127 {
+		k.Text = string(code)
+	}
+	_, cmd := m.Update(k)
+	return cmd
+}
+
+func TestApproval(t *testing.T) {
+	m := testModel(t)
+	if m.Init() != nil {
+		t.Fatal("activation on startup")
+	}
+	m.Update(statusView("pending", []byte(`{"SchemaVersion":"1","Enabled":true,"FilteredPeers":[{"DNSName":"test","NodeKey":"`+node+`"}]}`)))
+	press(m, tea.KeyEnter)
+	m.input.SetValue(rotation)
+	press(m, tea.KeyEnter)
+	if m.page != "review" || !strings.Contains(m.review(), node) || !strings.Contains(m.review(), rotation) {
+		t.Fatal(m.review())
+	}
+	m.Update(tea.PasteMsg{Content: "SIGN"})
+	if press(m, tea.KeyEnter) != nil {
+		t.Fatal("accepted pasted confirmation")
+	}
+	for _, r := range "SIGN" {
+		press(m, r)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 45, Height: 14})
+	if press(m, tea.KeyEnter) != nil {
+		t.Fatal("approved clipped keys")
+	}
+	if _, err := os.Stat(m.cfg.Audit); !os.IsNotExist(err) {
+		t.Fatal("ran early")
+	}
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	cmd := press(m, tea.KeyEnter)
+	if cmd == nil {
+		t.Fatal("missing operation")
+	}
+	m.Update(cmd())
+	if m.body != "sign\n"+node+"\n"+rotation {
+		t.Fatal(m.body)
+	}
+	log, err := os.ReadFile(m.cfg.Audit)
+	if err != nil || strings.Contains(string(log), node) || !strings.Contains(string(log), "completed") {
+		t.Fatal(err, string(log))
+	}
+}
+
+func TestCancel(t *testing.T) {
+	m := testModel(t)
+	m.begin(action{"sign", "Sign", "", "SIGN", keys}, node, rotation)
+	press(m, tea.KeyEscape)
+	if m.page != "menu" || len(m.values) > 0 {
+		t.Fatal("approval retained")
+	}
+	if checkKeys("nodekey:"+strings.Repeat("0", 64), rotation) == nil {
+		t.Fatal("accepted zero key")
+	}
+}
