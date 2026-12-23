@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -45,7 +46,7 @@ func newModel(c config) *model {
 }
 func (m *model) Init() tea.Cmd   { return nil }
 func (m *model) mode() string    { return modes[m.tab].name }
-func (m *model) items() []action { return append(modes[m.tab].actions, history) }
+func (m *model) items() []action { return append(append([]action{}, modes[m.tab].actions...), history) }
 func (m *model) home() {
 	m.page = "menu"
 	m.cursor, m.offset = 0, 0
@@ -247,15 +248,25 @@ func (m *model) target() string {
 	case "Relay":
 		return m.cfg.RelayHostname + "  ·  Online relay"
 	}
-	return m.cfg.SignerHostname + "  ·  Docker"
+	volume := os.Getenv("SIGNER_VOLUME")
+	if volume == "" {
+		volume = "tailnet-lock-state"
+	}
+	return "Docker  ·  " + volume
 }
 func (m *model) review() string {
 	lines := []string{m.op.hint}
+	if m.mode() == "Local" {
+		lines = append(lines, m.target())
+	}
+	if m.op.id == "enroll" || m.op.id == "recover" {
+		lines = append(lines, "Registration name  "+m.cfg.SignerHostname)
+	}
 	for i, v := range m.values {
 		lines = append(lines, m.op.fields[i], v)
 	}
 	if m.op.id == "sign" || m.op.id == "offline-sign" || m.op.id == "submit" {
-		lines = append(lines, "Verify BOTH keys independently before signing.")
+		lines = append(lines, "Verify BOTH keys independently before approval.")
 	}
 	return ansi.Hardwrap(clean(strings.Join(lines, "\n")), m.contentWidth(), true)
 }
@@ -324,6 +335,9 @@ func (m *model) View() tea.View {
 		tabs = append(tabs, label)
 	}
 	header := accent.Render("◆ TailBunker") + "    " + strings.Join(tabs, "   ")
+	if lipgloss.Width(header) > w {
+		header = accent.Render("◆ TailBunker   " + m.mode())
+	}
 	rule := muted.Render(strings.Repeat("─", w))
 	lines := []string{header, muted.Render(ansi.Truncate(clean(m.target()), w, "…")), rule, accent.Render(title), "", body}
 	footer := warn.Render(ansi.Truncate(clean(m.notice), w, "…")) + "\n" + muted.Render(ansi.Truncate(help, w, "…"))

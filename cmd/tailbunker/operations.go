@@ -29,9 +29,10 @@ var local = []action{
 	{"visible", "Signed devices", "List visible peers with valid signatures.", "", nil},
 	{"log", "Lock history", "Read the tailnet authority log.", "", nil},
 	{"doctor", "Diagnostics", "Reopen a copy of sealed state with networking disabled.", "", nil},
-	{"preflight", "Recovery preflight", "Check local state and availability of another signer.", "", nil},
+	{"preflight", "Recovery preflight", "Check local state and whether another signer is listed.", "", nil},
 	{"backup", "Encrypted backup", "Save a new age archive of the current signer.", "BACKUP", []string{"New archive path", "Age recipient"}},
 	{"restore", "Restore backup", "Restore to a fresh tailnet-lock-state-NAME volume.", "RESTORE", []string{"Archive path", "Identity file", "New volume"}},
+	{"recover", "Enroll replacement", "Verify another signer first. Archive current state and enroll a new identity.", "RECOVER", []string{"New archive path", "Age recipient", "New volume"}},
 	{"enroll", "Register signer", "Start interactive Tailscale registration.", "ENROLL", nil},
 }
 var history = action{"audit", "Local audit history", "Inspect this console's operation history.", "", nil}
@@ -44,6 +45,7 @@ type inventory struct {
 	TrustedKeys                       []struct {
 		Public string
 		Votes  int
+		Meta   map[string]string
 	}
 }
 type result struct {
@@ -60,6 +62,15 @@ func statusView(id string, raw []byte) result {
 	if st.SchemaVersion != "1" {
 		return result{err: errors.New("expected Tailscale lock status schema 1")}
 	}
+	// Match the recovery preflight's definition of an independent signer.
+	signers := st.TrustedKeys[:0]
+	trusted := false
+	for _, k := range st.TrustedKeys {
+		if k.Votes > 0 && k.Meta["purpose"] != "pre-auth key" && k.Public != "" {
+			signers = append(signers, k)
+			trusted = trusted || k.Public == st.PublicKey
+		}
+	}
 	var b strings.Builder
 	switch id {
 	case "pending":
@@ -75,11 +86,13 @@ func statusView(id string, raw []byte) result {
 			fmt.Fprintf(&b, "%s\n%s\n\n", p.DNSName, p.NodeKey)
 		}
 	case "trusted":
-		for _, k := range st.TrustedKeys {
+		for _, k := range signers {
 			fmt.Fprintf(&b, "%s\nVotes  %d\n\n", k.Public, k.Votes)
 		}
 	default:
-		fmt.Fprintf(&b, "Lock enabled    %t\nNode signed     %t\nTrusted keys    %d\nSigned peers    %d\nFiltered peers  %d\n\nLocal signing key\n%s\n\nLocal node key\n%s", st.Enabled, st.NodeKeySigned, len(st.TrustedKeys), len(st.VisiblePeers), len(st.FilteredPeers), st.PublicKey, st.NodeKey)
+		fmt.Fprintf(&b, "Lock enabled     %t\nNode signed      %t\nSigner trusted   %t\n", st.Enabled, st.NodeKeySigned, trusted)
+		fmt.Fprintf(&b, "Trusted signers  %d\nSigned peers     %d\nFiltered peers   %d\n", len(signers), len(st.VisiblePeers), len(st.FilteredPeers))
+		fmt.Fprintf(&b, "\nLocal signing key\n%s\n\nLocal node key\n%s", st.PublicKey, st.NodeKey)
 	}
 	if b.Len() == 0 {
 		return result{text: "No entries in this snapshot."}
@@ -95,6 +108,8 @@ func arguments(id string, v []string) []string {
 		return []string{id, v[0], "--recipient", v[1]}
 	case "restore":
 		return []string{id, v[0], "--identity", v[1], "--new-volume", v[2]}
+	case "recover":
+		return []string{id, v[0], "--recipient", v[1], "--new-volume", v[2], "--enroll"}
 	default:
 		return append([]string{id}, v...)
 	}
@@ -190,8 +205,8 @@ func (m *model) start() tea.Cmd {
 		}
 		return r
 	}
-	if id == "enroll" {
-		return tea.ExecProcess(c.command(ctx, "enroll"), func(err error) tea.Msg { return finish(result{err: err}) })
+	if id == "enroll" || id == "recover" {
+		return tea.ExecProcess(c.command(ctx, arguments(id, v)...), func(err error) tea.Msg { return finish(result{err: err}) })
 	}
 	if id == "relay" {
 		return tea.ExecProcess(c.command(ctx, "bunker", "relay"), func(err error) tea.Msg { return finish(result{err: err}) })

@@ -82,3 +82,17 @@ func TestCancel(t *testing.T) {
 		t.Fatal("accepted zero key")
 	}
 }
+
+func TestSignerInventory(t *testing.T) {
+	raw := []byte(`{"SchemaVersion":"1","PublicKey":"local","TrustedKeys":[
+		{"Public":"local","Votes":1,"Meta":{"purpose":"pre-auth key"}},
+		{"Public":"retired","Votes":0},
+		{"Public":"active","Votes":1}]}`)
+	signers := statusView("trusted", raw)
+	if strings.TrimSpace(signers.text) != "active\nVotes  1" {
+		t.Fatal(signers)
+	}
+	if status := statusView("status", raw); !strings.Contains(status.text, "Signer trusted   false") {
+		t.Fatal(status)
+	}
+}
