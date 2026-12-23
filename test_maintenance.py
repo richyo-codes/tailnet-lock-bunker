@@ -28,6 +28,22 @@ class Maintenance(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.validate(data)
 
+    def test_reject_unsafe_entries_alongside_valid_state(self):
+        for name, kind in (("./tailscaled.state", tarfile.REGTYPE),
+                           ("link", tarfile.SYMTYPE),
+                           ("hardlink", tarfile.LNKTYPE),
+                           ("pipe", tarfile.FIFOTYPE)):
+            with self.subTest(name=name):
+                buf = io.BytesIO(archive())
+                with tarfile.open(fileobj=buf, mode="a") as out:
+                    entry = tarfile.TarInfo(name)
+                    entry.type = kind
+                    if entry.islnk() or entry.issym():
+                        entry.linkname = "tailscaled.state"
+                    out.addfile(entry)
+                with self.assertRaisesRegex(ValueError, "Invalid or duplicate archive entry"):
+                    m.validate(buf.getvalue())
+
     def test_preflight(self):
         public = "tlpub:" + "a" * 64
         st = dict(Enabled=True, PublicKey=public, NodeKeySigned=True,

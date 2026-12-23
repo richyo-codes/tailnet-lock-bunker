@@ -115,6 +115,32 @@ func TestTransfer(t *testing.T) {
 	}
 }
 
+func TestSubmitFailure(t *testing.T) {
+	relay := key.NewNode().Public()
+	for _, tc := range []struct {
+		name string
+		code int
+		body string
+	}{
+		{"rejected", http.StatusForbidden, "{}"},
+		{"unavailable", http.StatusServiceUnavailable, "{}"},
+		{"empty response", http.StatusOK, ""},
+		{"truncated response", http.StatusOK, "{"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := transport(func(*http.Request) (*http.Response, error) {
+				rec := httptest.NewRecorder()
+				rec.WriteHeader(tc.code)
+				rec.WriteString(tc.body)
+				return rec.Result(), nil
+			})
+			if err := submit(context.Background(), rt, relay, tka.NodeKeySignature{}); err == nil {
+				t.Fatal("reported successful submission")
+			}
+		})
+	}
+}
+
 func TestTPM(t *testing.T) {
 	if os.Getenv("BUNKER_TEST_TPM") != "1" {
 		t.Skip("opt in to a disposable TPM test")
