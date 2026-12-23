@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+version=${1:?expected an artifact version}
+output=$(mktemp -d)
+trap 'rm -rf "$output"' EXIT
+mkdir -p dist "$output/tailbunker/bunker"
+
+# Copy only the launchers, documentation and build inputs required by Docker.
+cp container signer maintenance.py container_tasks.py Dockerfile .dockerignore \
+    go.mod go.sum README.md DOCKER.md BUNKER.md RECOVERY.md "$output/tailbunker/"
+cp bunker/main.go bunker/main_test.go "$output/tailbunker/bunker/"
+export CGO_ENABLED=0 GOOS=linux
+for arch in amd64 arm64; do
+    export GOARCH="$arch"
+    go build -mod=readonly -trimpath -o "$output/bunker" ./bunker
+    go build -mod=readonly -trimpath -o "$output/tailbunker/tailbunker" ./cmd/tailbunker
+    if [[ "$arch" == amd64 ]]; then
+        "$output/bunker" request "nodekey:$(printf '%064d' 1)" "tlpub:$(printf '%064d' 2)"
+        "$output/tailbunker/tailbunker" -help
+    fi
+    tar -C "$output" -czf "dist/tailnet-lock-bunker-linux-$arch-$version.tar.gz" bunker
+    tar -C "$output" -czf "dist/tailbunker-linux-$arch-$version.tar.gz" tailbunker
+done

@@ -138,12 +138,12 @@ while leaving hardware device access to the opt-in test above.
 ## GitHub builds and releases
 
 The GitHub Actions CI run provides a `bunker-linux-binaries` artifact
-containing Linux amd64 and arm64 archives. Each archive contains the standalone
-Go `bunker` executable. See the Docker instructions above for the container
-wrapper and its TPM and volume setup.
+containing Linux amd64 and arm64 archives. Choose `tailnet-lock-bunker-*` for
+the standalone Go `bunker` executable or `tailbunker-*` for the terminal
+console, launchers and Docker build files.
 
 Pushing a `vMAJOR.MINOR.PATCH` tag to GitHub runs the same checks and creates a
-GitHub Release with both archives and `SHA256SUMS`. To check a download, place
+GitHub Release with all four archives and `SHA256SUMS`. To check a download, place
 the checksum file next to the archives and run
 `sha256sum --ignore-missing -c SHA256SUMS`.
 

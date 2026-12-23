@@ -15,7 +15,10 @@ Python or age. Start with `./container build` and `./test-container`.
 
 ## Terminal console
 
-Build the Docker images with `./container build`, then run
+From a Linux release, extract `tailbunker-linux-ARCH-VERSION.tar.gz`, enter
+the `tailbunker` directory, run `./container build` and start `./tailbunker`.
+Keep the launchers alongside the binary. For a source checkout, build
+the Docker images with `./container build`, then run
 `go run ./cmd/tailbunker -container ./container` from this checkout.
 The console starts idle. Move with ↑/↓, press Enter to open an operation,
 Esc to cancel or return, and q at the menu to quit. Status and peer listings

@@ -48,15 +48,7 @@ jobs:
             version="$(git describe --always --tags --dirty)"
           fi
 
-          mkdir -p dist
-          for arch in amd64 arm64; do
-            output="$(mktemp -d)"
-            GOOS=linux GOARCH="$arch" go build -mod=readonly -trimpath -o "$output/bunker" ./bunker
-            if [[ "$arch" == amd64 ]]; then
-              "$output/bunker" request "nodekey:$(printf '%064d' 1)" "tlpub:$(printf '%064d' 2)"
-            fi
-            tar -C "$output" -czf "dist/tailnet-lock-bunker-linux-$arch-$version.tar.gz" bunker
-          done
+          .github/package-linux "$version"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: bunker-linux-binaries
@@ -75,7 +67,7 @@ jobs:
           sudo apt-get install -y age shellcheck
       - name: Check shell scripts and maintenance code
         run: |
-          shellcheck signer container test-container test-offline
+          shellcheck signer container test-container test-offline .github/package-linux
           python3 -B -m unittest
       - name: Build and test container images
         run: |

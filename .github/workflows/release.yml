@@ -34,6 +34,8 @@ jobs:
           assets=(
             "tailnet-lock-bunker-linux-amd64-$RELEASE_TAG.tar.gz"
             "tailnet-lock-bunker-linux-arm64-$RELEASE_TAG.tar.gz"
+            "tailbunker-linux-amd64-$RELEASE_TAG.tar.gz"
+            "tailbunker-linux-arm64-$RELEASE_TAG.tar.gz"
           )
           sha256sum "${assets[@]}" > SHA256SUMS
           gh release create "$RELEASE_TAG" --verify-tag --generate-notes "${assets[@]}" SHA256SUMS
