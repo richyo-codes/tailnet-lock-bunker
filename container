@@ -110,11 +110,11 @@ case ${1:-} in
                 if [ "$1" = verify ]; then
                     run --network none -v "$mount" "$bunker" verify /input "$3"
                 else
-                    run -i --name tailnet-lock-relay -v "$mount" \
+                    run -i --name tailnet-lock-relay -e RELAY_HOSTNAME -v "$mount" \
                         --mount type=volume,src=tailnet-lock-relay,dst=/relay \
                         "$bunker" submit /input "$3" /relay
                 fi ;;
-            relay) run --name tailnet-lock-relay --mount type=volume,src=tailnet-lock-relay,dst=/relay \
+            relay) run --name tailnet-lock-relay -e RELAY_HOSTNAME --mount type=volume,src=tailnet-lock-relay,dst=/relay \
                        "$bunker" relay /relay ;;
             *) die "bunker init | public | request | sign | verify | relay | submit" ;;
         esac ;;

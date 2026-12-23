@@ -25,6 +25,7 @@ import (
 	"tailscale.com/tsnet"
 	"tailscale.com/types/key"
 	"tailscale.com/types/logger"
+	"tailscale.com/util/dnsname"
 )
 
 const tag = "tailnet-lock-direct-v1"
@@ -187,9 +188,16 @@ func submit(ctx context.Context, rt http.RoundTripper, our key.NodePublic, s tka
 }
 
 func relay(dir string, signer key.TLPublic, s tka.NodeKeySignature) error {
+	hostname := os.Getenv("RELAY_HOSTNAME")
+	if hostname == "" {
+		hostname = "tailnet-lock-relay"
+	}
+	if err := dnsname.ValidLabel(hostname); err != nil {
+		return fmt.Errorf("invalid RELAY_HOSTNAME: %w", err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	srv := &tsnet.Server{Dir: dir, Hostname: "tailnet-lock-relay", UserLogf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
+	srv := &tsnet.Server{Dir: dir, Hostname: hostname, UserLogf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
 	defer srv.Close()
 	if _, err := srv.Up(ctx); err != nil {
 		return err

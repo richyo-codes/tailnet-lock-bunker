@@ -12,7 +12,14 @@ case "$volume" in *[!a-zA-Z0-9_.-]*) exit 2 ;; esac
 case ${1:-} in
     backup|restore|recover|identity|preflight|doctor)
         exec python3 -B "$(dirname "$0")/maintenance.py" "$image" "$volume" "$@" ;;
-    enroll) [ "$#" -eq 1 ] || exit 2 ;;
+    enroll)
+        [ "$#" -eq 1 ] || exit 2
+        name=${SIGNER_HOSTNAME:-tailnet-lock-signer}
+        case "$name" in
+            -*|*-|*[!a-zA-Z0-9-]*) echo "Invalid SIGNER_HOSTNAME" >&2; exit 2 ;;
+        esac
+        [ "${#name}" -le 63 ] || { echo "SIGNER_HOSTNAME exceeds 63 characters" >&2; exit 2; }
+        set -- enroll "$name" ;;
     sign) case ${2:-} in nodekey:*) ;; *) echo "Expected a public nodekey" >&2; exit 2 ;; esac ;;
     status|log|add|remove|init|revoke-keys) ;;
     *)
@@ -53,7 +60,7 @@ exec docker run --rm --init --name tailnet-lock-signer \
     [ -S /var/run/tailscale/tailscaled.sock ] || { echo "Daemon startup timed out" >&2; exit 1; }
 
     if [ "$1" = enroll ]; then
-        timeout 300 tailscale up --hostname=tailnet-lock-signer --accept-dns=false --shields-up
+        timeout 300 tailscale up --hostname="$2" --accept-dns=false --shields-up
         set -- status
     fi
     tailscale wait --timeout=60s

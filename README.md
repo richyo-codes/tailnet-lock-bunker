@@ -26,6 +26,13 @@ ls -l /dev/tpmrm0
 ./signer status
 ```
 
+To choose the Tailscale device name at enrollment, use
+`SIGNER_HOSTNAME=example-signer ./signer enroll` or
+`SIGNER_HOSTNAME=example-signer ./container enroll`. Recovery with `--enroll`
+also honors this setting. The default is `tailnet-lock-signer`.
+Use up to 63 ASCII letters, digits or hyphens, starting and ending with a
+letter or digit. The name is independent of the state volume.
+
 Open the login URL in a trusted browser. Enrollment allows five minutes.
 If your tailnet requires admin approval or already uses Tailnet Lock, approve
 the device and have an existing signer verify and sign its node key using the

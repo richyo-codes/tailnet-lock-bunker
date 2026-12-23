@@ -43,6 +43,8 @@ The TPM protects stored keys. Running processes can access unsealed keys.
 ## Regular signer
 
 ```sh
+# Optional device name, also used during recovery enrollment
+export SIGNER_HOSTNAME=example-signer
 ./container enroll
 ./container doctor
 ./container status
@@ -130,6 +132,8 @@ On the online host, enroll the relay as a regular node without signing
 authority. Create a request from verified target keys.
 
 ```sh
+# Keep this optional name set for subsequent submissions
+export RELAY_HOSTNAME=example-relay
 ./container bunker relay
 ./container bunker request nodekey:... tlpub:... > request.transfer
 ```

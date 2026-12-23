@@ -48,6 +48,13 @@ mkdir -m 700 "$HOME/lock-relay"
 ./bin/bunker relay "$HOME/lock-relay"
 ```
 
+To customize the relay's Tailscale device name, run
+`export RELAY_HOSTNAME=example-relay` before starting the relay. Use the same
+setting for every `relay` and `submit` invocation, including through
+`./container bunker`. The default is `tailnet-lock-relay`. Use a single DNS
+label of up to 63 letters, digits or hyphens, starting and ending with a
+letter or digit.
+
 Follow the login URL and authorize the relay as an ordinary node via a
 surviving signer. Never add its tlpub to the trusted signing keys.
 
