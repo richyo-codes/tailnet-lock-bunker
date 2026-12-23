@@ -164,7 +164,7 @@ func (m *model) start() tea.Cmd {
 	c, id, v := m.cfg, m.op.id, m.values
 	c.Mode = m.mode()
 	node := ""
-	if id == "sign" {
+	if id == "sign" || id == "request" || id == "offline-sign" || id == "submit" || id == "verify" {
 		node = v[0]
 	}
 	if id != "audit" {
@@ -192,6 +192,13 @@ func (m *model) start() tea.Cmd {
 	}
 	if id == "enroll" {
 		return tea.ExecProcess(c.command(ctx, "enroll"), func(err error) tea.Msg { return finish(result{err: err}) })
+	}
+	if id == "relay" {
+		return tea.ExecProcess(c.command(ctx, "bunker", "relay"), func(err error) tea.Msg { return finish(result{err: err}) })
+	}
+	if id != "audit" && (c.Mode == "Offline" || c.Mode == "Relay") {
+		line := m.transfer
+		return func() tea.Msg { return finish(c.bunker(ctx, id, v, line)) }
 	}
 	return func() tea.Msg { return finish(c.execute(ctx, id, v)) }
 }

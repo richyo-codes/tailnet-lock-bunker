@@ -16,10 +16,12 @@ type workspace struct {
 	actions []action
 }
 
-var modes = []workspace{{"Local", local}}
+var modes = []workspace{{"Local", local}, {"Offline", offline}, {"Relay", relay}}
 
 type model struct {
 	cfg                                config
+	transfer                           string
+	exportable                         bool
 	tab, cursor, width, height, offset int
 	page, notice, body, typed          string
 	op                                 action
@@ -50,6 +52,8 @@ func (m *model) home() {
 	m.values, m.peers = nil, nil
 	m.body, m.notice, m.typed = "", "", ""
 	m.input.Reset()
+	m.transfer = ""
+	m.exportable = false
 }
 
 func (m *model) begin(op action, values ...string) tea.Cmd {
@@ -61,7 +65,10 @@ func (m *model) begin(op action, values ...string) tea.Cmd {
 		m.input.Reset()
 		return m.input.Focus()
 	}
-	if op.id == "sign" {
+	if len(op.fields) > 0 && op.fields[0] == source {
+		return m.loadTransfer()
+	}
+	if op.id == "sign" || op.id == "request" {
 		if err := checkKeys(values[0], values[1]); err != nil {
 			m.page = "output"
 			m.body = err.Error()
@@ -80,7 +87,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = t.Width, t.Height
 		m.input.SetWidth(max(8, m.contentWidth()-5))
+	case loaded:
+		return m, m.reviewTransfer(t)
 	case result:
+		m.exportable = t.err == nil && (m.op.id == "request" || m.op.id == "offline-sign")
+		if m.exportable {
+			m.transfer = t.text
+		}
 		m.page = "output"
 		m.cancel = nil
 		m.offset = 0
@@ -106,6 +119,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if k == "ctrl+c" || (m.page == "menu" && k == "q") {
 			return m, tea.Quit
+		}
+		if k == "esc" && (m.page == "qr" || m.page == "save") {
+			m.page = "output"
+			m.notice = ""
+			return m, nil
 		}
 		if k == "esc" {
 			m.home()
@@ -140,6 +158,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return m, m.begin(m.items()[m.cursor])
 			}
+		case "save":
+			if k == "enter" {
+				if err := saveTransfer(m.input.Value(), m.transfer); err != nil {
+					m.notice = err.Error()
+				} else {
+					m.page = "output"
+					m.notice = "Saved transfer."
+				}
+				return m, nil
+			}
 		case "input":
 			if k == "enter" {
 				value := strings.TrimSpace(m.input.Value())
@@ -169,6 +197,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "output":
+			if m.exportable {
+				if k == "r" {
+					m.page = "qr"
+					return m, nil
+				}
+				if k == "s" {
+					m.page = "save"
+					m.input.Reset()
+					m.notice = ""
+					return m, m.input.Focus()
+				}
+			}
 			switch k {
 			case "down", "j":
 				m.offset++
@@ -183,7 +223,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
-	if m.page == "input" {
+	if m.page == "input" || m.page == "save" {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
 		return m, cmd
@@ -201,6 +241,12 @@ var (
 func (m *model) contentWidth() int { return max(10, min(96, m.width-6)) }
 func (m *model) rows() int         { return max(2, m.height-10) }
 func (m *model) target() string {
+	switch m.mode() {
+	case "Offline":
+		return "TPM signing key  ·  Docker network disabled"
+	case "Relay":
+		return m.cfg.RelayHostname + "  ·  Online relay"
+	}
 	return m.cfg.SignerHostname + "  ·  Docker"
 }
 func (m *model) review() string {
@@ -208,7 +254,7 @@ func (m *model) review() string {
 	for i, v := range m.values {
 		lines = append(lines, m.op.fields[i], v)
 	}
-	if m.op.id == "sign" {
+	if m.op.id == "sign" || m.op.id == "offline-sign" || m.op.id == "submit" {
 		lines = append(lines, "Verify BOTH keys independently before signing.")
 	}
 	return ansi.Hardwrap(clean(strings.Join(lines, "\n")), m.contentWidth(), true)
@@ -242,6 +288,8 @@ func (m *model) content() (string, string, string) {
 			lines = append(lines, line)
 		}
 		return fmt.Sprintf("%s   %d/%d", title, m.cursor+1, len(items)), strings.Join(lines, "\n") + "\n\n" + muted.Render(ansi.Truncate(hint, w, "…")), help
+	case "save":
+		return "Save transfer", "New file path\n" + m.input.View(), "Enter Save   Esc Cancel"
 	case "input":
 		prompt := m.op.fields[len(m.values)]
 		return m.op.title, ansi.Wrap(m.op.hint, w, "") + "\n\n" + accent.Render(prompt) + "\n" + m.input.View(), "Enter Continue   Esc Cancel"
@@ -256,7 +304,11 @@ func (m *model) content() (string, string, string) {
 		lines := strings.Split(ansi.Hardwrap(m.body, w, true), "\n")
 		m.offset = max(0, min(m.offset, len(lines)-m.rows()))
 		end := min(len(lines), m.offset+m.rows())
-		return fmt.Sprintf("%s   %d/%d", m.op.title, end, len(lines)), strings.Join(lines[m.offset:end], "\n"), "↑↓ Scroll   PgUp/PgDn   Esc Back"
+		help := "↑↓ Scroll   PgUp/PgDn   Esc Back"
+		if m.exportable {
+			help = "r QR code   s Save   ↑↓ Scroll   Esc Back"
+		}
+		return fmt.Sprintf("%s   %d/%d", m.op.title, end, len(lines)), strings.Join(lines[m.offset:end], "\n"), help
 	}
 }
 
@@ -277,6 +329,9 @@ func (m *model) View() tea.View {
 	footer := warn.Render(ansi.Truncate(clean(m.notice), w, "…")) + "\n" + muted.Render(ansi.Truncate(help, w, "…"))
 	content := strings.Join(lines, "\n")
 	content += strings.Repeat("\n", max(1, m.height-lipgloss.Height(content)-3)) + footer
+	if m.page == "qr" {
+		content = renderQR(m.transfer, m.width, m.height) + "\nEsc Back"
+	}
 	if m.width < 42 || m.height < 14 {
 		content = "Resize to 42 × 14 or larger"
 	}

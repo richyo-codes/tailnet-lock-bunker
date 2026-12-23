@@ -58,6 +58,27 @@ letter or digit.
 Follow the login URL and authorize the relay as an ordinary node via a
 surviving signer. Never add its tlpub to the trusted signing keys.
 
+## Terminal transfers
+
+Start the [console](README.md#terminal-console) with `-mode Relay` on the
+online host and `-mode Offline` on the disconnected host. Tab switches modes.
+The mode selector controls which commands are available. Keep the offline
+host physically disconnected. Prepare its Docker images before disconnecting.
+
+1. In Relay, choose **Create request** and enter the two public keys.
+   Press **r** to display a QR or **s** to save a new transfer file.
+2. In Offline, choose **Sign request**. Enter `:scan` to read one QR from
+   the default camera using `zbarcam` (optional ZBar tools), paste a transfer
+   line or enter its local file path. Independently compare both full keys
+   before typing `SIGN`. Press **r** or **s** for the response.
+3. In Relay, choose **Verify response** or **Submit response** and supply the
+   independently recorded signer pin. Submission requires typing `SUBMIT`.
+   Verify authorization on the target device.
+
+Use a color terminal with square half-block glyphs. Enlarge it when prompted
+to fit the entire symbol. QR transfers use the same reusable authorization
+format as files. Anyone who photographs the response can retain it.
+
 ## Transfer one request
 
 Use dedicated removable media. Disable automount and autorun. Mount with
