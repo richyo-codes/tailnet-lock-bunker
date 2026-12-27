@@ -26,13 +26,17 @@ start a disposable signer on demand. Pending approvals lists filtered peers,
 which can include invalid signatures. Verify the complete node and rotation
 keys with the requesting device before typing `SIGN`.
 
+Registration and replacement enrollment suggest a name like
+`quiet-falcon-482`. Press ↓ for another suggestion or ↑ to revisit one.
+You can edit any name. Enter takes you to review. Set `SignerHostname`
+in the JSON file or export `SIGNER_HOSTNAME` to start with a preferred name.
+
 Pass `-config /path/to/settings.json` for persistent settings. For example,
 
 ```json
 {
   "Mode": "Local",
   "Container": "/opt/tailbunker/container",
-  "SignerHostname": "example-signer",
   "RelayHostname": "example-relay"
 }
 ```

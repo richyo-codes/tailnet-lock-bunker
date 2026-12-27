@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"tailscale.com/util/dnsname"
 )
 
 type workspace struct {
@@ -20,6 +21,7 @@ type workspace struct {
 var modes = []workspace{{"Local", local}, {"Offline", offline}, {"Relay", relay}}
 
 type model struct {
+	suggestions                        nameHistory
 	cfg                                config
 	transfer                           string
 	exportable                         bool
@@ -44,15 +46,18 @@ func newModel(c config) *model {
 	m.input.SetWidth(68)
 	return m
 }
-func (m *model) Init() tea.Cmd   { return nil }
-func (m *model) mode() string    { return modes[m.tab].name }
-func (m *model) items() []action { return append(append([]action{}, modes[m.tab].actions...), history) }
+func (m *model) Init() tea.Cmd { return nil }
+func (m *model) mode() string  { return modes[m.tab].name }
+func (m *model) items() []action {
+	return append(append([]action{}, modes[m.tab].actions...), history)
+}
 func (m *model) home() {
 	m.page = "menu"
 	m.cursor, m.offset = 0, 0
 	m.values, m.peers = nil, nil
 	m.body, m.notice, m.typed = "", "", ""
 	m.input.Reset()
+	m.suggestions = nameHistory{}
 	m.transfer = ""
 	m.exportable = false
 }
@@ -64,6 +69,15 @@ func (m *model) begin(op action, values ...string) tea.Cmd {
 	if len(values) < len(op.fields) {
 		m.page = "input"
 		m.input.Reset()
+		if op.fields[len(values)] == registrationName {
+			name := m.cfg.SignerHostname
+			if name == "" {
+				name = suggestName()
+			}
+			m.suggestions = nameHistory{names: []string{name}}
+			m.input.SetValue(name)
+			m.input.CursorEnd()
+		}
 		return m.input.Focus()
 	}
 	if len(op.fields) > 0 && op.fields[0] == source {
@@ -112,7 +126,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		k := t.String()
 		if m.page == "running" {
-			if k == "ctrl+c" {
+			if k == "ctrl+c" || k == "esc" {
 				m.cancel()
 				m.notice = "Cancelling • check the operation outcome before retrying"
 			}
@@ -170,10 +184,23 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case "input":
+			naming := m.op.fields[len(m.values)] == registrationName
+			if naming && (k == "down" || k == "up") {
+				if k == "down" {
+					m.chooseName(1)
+				} else {
+					m.chooseName(-1)
+				}
+				return m, nil
+			}
 			if k == "enter" {
 				value := strings.TrimSpace(m.input.Value())
 				if value == "" || clean(value) != value || strings.Contains(value, "\n") {
 					m.notice = "Enter a single line."
+					return m, nil
+				}
+				if naming && dnsname.ValidLabel(value) != nil {
+					m.notice = "Enter a valid DNS label up to 63 characters."
 					return m, nil
 				}
 				return m, m.begin(m.op, append(m.values, value)...)
@@ -259,9 +286,6 @@ func (m *model) review() string {
 	if m.mode() == "Local" {
 		lines = append(lines, m.target())
 	}
-	if m.op.id == "enroll" || m.op.id == "recover" {
-		lines = append(lines, "Registration name  "+m.cfg.SignerHostname)
-	}
 	for i, v := range m.values {
 		lines = append(lines, m.op.fields[i], v)
 	}
@@ -303,7 +327,11 @@ func (m *model) content() (string, string, string) {
 		return "Save transfer", "New file path\n" + m.input.View(), "Enter Save   Esc Cancel"
 	case "input":
 		prompt := m.op.fields[len(m.values)]
-		return m.op.title, ansi.Wrap(m.op.hint, w, "") + "\n\n" + accent.Render(prompt) + "\n" + m.input.View(), "Enter Continue   Esc Cancel"
+		help := "Enter Continue   Esc Cancel"
+		if prompt == registrationName {
+			help = "↓ Next   ↑ Back   Enter Review   Esc Cancel"
+		}
+		return m.op.title, ansi.Wrap(m.op.hint, w, "") + "\n\n" + accent.Render(prompt) + "\n" + m.input.View(), help
 	case "review":
 		if !m.fitsReview() {
 			return m.op.title, "Enlarge the terminal to review all fields.", "Esc Cancel"

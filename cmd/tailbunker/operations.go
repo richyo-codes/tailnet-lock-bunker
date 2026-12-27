@@ -20,6 +20,8 @@ type action struct {
 	fields                   []string
 }
 
+const registrationName = "Registration name"
+
 var keys = []string{"Node key", "Rotation key"}
 var local = []action{
 	{"status", "Lock status", "Read the current identity and Tailnet Lock state.", "", nil},
@@ -32,8 +34,8 @@ var local = []action{
 	{"preflight", "Recovery preflight", "Check local state and whether another signer is listed.", "", nil},
 	{"backup", "Encrypted backup", "Save a new age archive of the current signer.", "BACKUP", []string{"New archive path", "Age recipient"}},
 	{"restore", "Restore backup", "Restore to a fresh tailnet-lock-state-NAME volume.", "RESTORE", []string{"Archive path", "Identity file", "New volume"}},
-	{"recover", "Enroll replacement", "Verify another signer first. Archive current state and enroll a new identity.", "RECOVER", []string{"New archive path", "Age recipient", "New volume"}},
-	{"enroll", "Register signer", "Start interactive Tailscale registration.", "ENROLL", nil},
+	{"recover", "Enroll replacement", "Verify another signer first. Archive current state and enroll a new identity.", "RECOVER", []string{"New archive path", "Age recipient", "New volume", registrationName}},
+	{"enroll", "Register signer", "Start interactive Tailscale registration.", "ENROLL", []string{registrationName}},
 }
 var history = action{"audit", "Local audit history", "Inspect this console's operation history.", "", nil}
 
@@ -206,7 +208,8 @@ func (m *model) start() tea.Cmd {
 		return r
 	}
 	if id == "enroll" || id == "recover" {
-		return tea.ExecProcess(c.command(ctx, arguments(id, v)...), func(err error) tea.Msg { return finish(result{err: err}) })
+		c.SignerHostname = v[len(v)-1]
+		return tea.ExecProcess(c.command(ctx, arguments(id, v[:len(v)-1])...), func(err error) tea.Msg { return finish(result{err: err}) })
 	}
 	if id == "relay" {
 		return tea.ExecProcess(c.command(ctx, "bunker", "relay"), func(err error) tea.Msg { return finish(result{err: err}) })

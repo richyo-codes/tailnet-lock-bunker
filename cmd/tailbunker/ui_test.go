@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -94,5 +95,67 @@ func TestSignerInventory(t *testing.T) {
 	}
 	if status := statusView("status", raw); !strings.Contains(status.text, "Signer trusted   false") {
 		t.Fatal(status)
+	}
+}
+
+func TestRegistrationSuggestions(t *testing.T) {
+	for _, id := range []string{"enroll", "recover"} {
+		t.Run(id, func(t *testing.T) {
+			m := testModel(t)
+			for i, item := range m.items() {
+				if item.id == id {
+					m.cursor = i
+					break
+				}
+			}
+			press(m, tea.KeyEnter)
+			if id == "recover" {
+				for _, value := range []string{"archive.age", "recipient", "tailnet-lock-state-new"} {
+					m.input.SetValue(value)
+					press(m, tea.KeyEnter)
+				}
+			}
+			first := m.input.Value()
+			if !regexp.MustCompile("^[a-z]+-[a-z]+-[0-9]{3}$").MatchString(first) {
+				t.Fatal(first)
+			}
+			press(m, tea.KeyDown)
+			if m.input.Value() == first {
+				t.Fatal("repeated name")
+			}
+			m.input.SetValue("custom-name")
+			press(m, tea.KeyUp)
+			if m.input.Value() != first {
+				t.Fatal("lost first suggestion")
+			}
+			press(m, tea.KeyDown)
+			if m.input.Value() != "custom-name" {
+				t.Fatal("lost edit")
+			}
+			m.input.SetValue("-invalid")
+			press(m, tea.KeyEnter)
+			if m.page != "input" || m.notice == "" {
+				t.Fatal("accepted invalid hostname")
+			}
+			press(m, tea.KeyDown)
+			chosen := m.input.Value()
+			press(m, tea.KeyEnter)
+			if m.page != "review" || !strings.Contains(m.review(), chosen) {
+				t.Fatal(m.review())
+			}
+		})
+	}
+}
+
+func TestConfiguredName(t *testing.T) {
+	m := newModel(config{Mode: "Local", SignerHostname: "preferred"})
+	m.begin(local[len(local)-1])
+	if m.input.Value() != "preferred" {
+		t.Fatal(m.input.Value())
+	}
+	press(m, tea.KeyDown)
+	press(m, tea.KeyUp)
+	if m.input.Value() != "preferred" {
+		t.Fatal(m.input.Value())
 	}
 }

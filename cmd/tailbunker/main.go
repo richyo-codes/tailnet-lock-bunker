@@ -74,9 +74,6 @@ func settings() (config, error) {
 			}
 		}
 	}
-	if c.SignerHostname == "" {
-		c.SignerHostname = "tailnet-lock-signer"
-	}
 	if c.RelayHostname == "" {
 		c.RelayHostname = "tailnet-lock-relay"
 	}
