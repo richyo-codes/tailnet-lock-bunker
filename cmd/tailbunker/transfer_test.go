@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"image"
+	"image/draw"
+	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,5 +105,39 @@ func TestScan(t *testing.T) {
 	got, err := readTransfer(t.Context(), ":scan")
 	if err != nil || got != line+"\n" {
 		t.Fatal(got, err)
+	}
+}
+
+// Decode the terminal glyphs independently of the QR encoder.
+func TestTerminalQRRoundTrip(t *testing.T) {
+	decoder, err := exec.LookPath("zbarimg")
+	if err != nil {
+		t.Skip("install zbar-tools to decode terminal QR codes")
+	}
+	for _, payload := range []string{transferTag + " " + node + " " + rotation, "short QR payload"} {
+		rows := strings.Split(ansi.Strip(renderQR(payload, 200, 100)), "\n")
+		const scale = 6
+		img := image.NewGray(image.Rect(0, 0, len([]rune(rows[0]))*scale, 2*len(rows)*scale))
+		draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+		for y, row := range rows {
+			for x, r := range []rune(row) {
+				for half, glyph := range []rune{'▀', '▄'} {
+					if r == '█' || r == glyph {
+						pos := image.Pt(x*scale, (2*y+half)*scale)
+						draw.Draw(img, image.Rect(0, 0, scale, scale).Add(pos), image.Black, image.Point{}, draw.Src)
+					}
+				}
+			}
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), decoder, "--quiet", "--raw", "-")
+		cmd.Stdin = &buf
+		data, err := cmd.Output()
+		if err != nil || string(data) != payload+"\n" {
+			t.Fatalf("decoded %q, want %q, error %v", data, payload, err)
+		}
 	}
 }
