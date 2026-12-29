@@ -5,7 +5,11 @@ image is pinned by digest. The launcher starts tailscaled directly with mandator
 TPM encryption, userspace networking and no published ports. Docker removes the
 container when the command exits. The named volume `tailnet-lock-state` persists
 the identity and Tailnet Lock history. No background service or restart policy
-is installed.
+is installed. **The Docker host needs neither the Tailscale CLI nor a
+running Tailscale service.** The device shown in the tailnet belongs to
+the signer. Its Tailscale name is independent of the host's OS name.
+See [where Tailscale runs](DOCKER.md#where-tailscale-runs) for the exact
+commands, including which operations use Go directly.
 
 ## Docker-only workflow
 
@@ -107,9 +111,18 @@ storage and networking disabled. Docker may pull the pinned image first.
 
 ## Maintenance and recovery
 
-Read [Recovery](RECOVERY.md) **before a BIOS update**. It covers independent
-signers, encrypted backups, recovery drills and replacement after a TPM clear.
-Maintenance uses Python 3.10+ and the standard library. Install age 1.3+
+**The TPM alone cannot recover a deleted signer volume.** Review
+[what to preserve](RECOVERY.md#what-to-preserve-and-protect) and
+[which failures prevent signing](RECOVERY.md#can-i-still-sign) before
+pruning volumes, moving disks or updating firmware.
+
+For a regular Docker signer, use **Encrypted backup** and **Restore backup**
+in the local TUI or follow the [Docker backup and restore steps](DOCKER.md#backup-restore-and-replacement).
+Test restoration offline on the original TPM. Keep another trusted signer
+on separate hardware in case the TPM fails. These commands do not back up
+offline Bunker keys or relay state.
+
+Direct `./signer` maintenance uses Python 3.10+ and the standard library. Install age 1.3+
 for backups and restores. Routine signing only needs the shell script and Docker.
 
 | Command | Effect |

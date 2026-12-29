@@ -1,5 +1,66 @@
 # Signer operations and recovery
 
+## Can I still sign?
+
+**The TPM alone cannot recover your signing key.** The regular signer's
+Tailnet Lock private key lives in the encrypted state in `tailscaled.state`.
+The file also contains the data the original TPM needs to unlock it.
+Deleting the disposable container is routine. Deleting the only copy of the
+volume destroys your ability to sign with that identity.
+
+For the same signer, you need **both** the original TPM with its storage
+keys intact **and** one usable copy of that signer's state. To sign online,
+the node must also be connected, authorized and trusted for signing. Check
+the recorded `tlpub:` after recovery. A matching hostname or successful
+login alone proves nothing about signing authority.
+
+| What happened? | Can I sign with the original key? | Next step |
+| --- | --- | --- |
+| Container removed or host rebooted | Yes, if state and TPM are intact and the node remains authorized | Reuse the same volume and TPM |
+| Login expired or status says `NeedsLogin` | Possibly. Login status alone cannot establish key loss | Preserve the state, authenticate on that volume and verify the key and trust |
+| Volume lost, original TPM intact, usable backup available | Yes, after a successful restore and trust check | [Restore to a fresh volume](#firmware-update-or-storage-failure) |
+| Volume lost and no usable backup, even with the original TPM | No | Have another trusted signer authorize a replacement |
+| TPM cleared, permanently lost or replaced, even with a backup | No | [Replace the signer](#tpm-cleared-or-replaced) |
+| Lost the private age identity but the live signer still works | Yes, but archives encrypted only to that identity are inaccessible | Create a new backup with a new recipient and test it |
+| Key intact but removed from the trusted set | No longer authorized | Check why it was removed before considering any trust change |
+
+If a device or volume suddenly appears missing, check the Docker context,
+`SIGNER_VOLUME`, mounts and TPM permissions first. **Do not enroll into
+an empty volume to test recovery.** Docker can create a new volume with
+the old name. Stop writes and preserve any recoverable storage first.
+
+## What to preserve and protect
+
+| Item | What to keep and why |
+| --- | --- |
+| Regular signer | Preserve the entire selected Docker volume (default `tailnet-lock-state`), including lock history. Record the physical TPM and host it belongs to. Protect access to the running host and Docker daemon because they can operate the signer. |
+| Backup and decryption key | Keep a verified, recent `.tar.age` archive off-host. Store the matching private age identity separately. The public `age1...` recipient can encrypt backups but cannot restore them. The Docker backup command covers only the selected regular signer volume. |
+| Independent signer | Keep another working, trusted signer on a different machine and TPM. A second volume on the same machine shares the same hardware failure risk. |
+| Emergency access | Keep Tailnet Lock disablement secrets and admin account recovery access somewhere reachable without the tailnet. Protect each secret like a password. Record whether you opted into Tailscale support escrow. |
+| Public inventory | Keep the full `tlpub:`, volume name, host, and date independently of the signer. The public key identifies the signer but cannot sign or unlock state. |
+| Offline Bunker | Preserve `tailnet-lock-bunker-keys` or the standalone key directory containing `bunker.state`, plus its original TPM. Protect the integrity of the independently recorded public pin. Live relay submission remains experimental. |
+| Online relay | Protect `tailnet-lock-relay` as an ordinary node credential. Losing it can require new relay enrollment and authorization. It contains no backup of the offline signing key. |
+
+## If a signer is lost
+
+1. **Another trusted signer works.** Use it to authorize a replacement.
+   Losing one key does not require disabling Tailnet Lock. If theft or
+   compromise is possible, follow the upstream revocation procedure.
+2. **No trusted signer can be recovered, but a disablement secret survives.**
+   One valid secret is sufficient to disable Tailnet Lock. If you opted
+   into support escrow, contact Tailscale support. Disabling removes the
+   protection and does not recover any key. Verify devices before setting
+   up fresh signers and saving new secrets.
+3. **No recoverable trusted signer, no usable disablement secret and no
+   support escrow.** You cannot centrally recover the existing lock or
+   sign new nodes with the lost keys. Admin login alone cannot fix this.
+   Tailscale documents a last-resort local override on each accessible
+   node. It neither restores signing authority nor repairs the tailnet
+   centrally. Plan for devices you cannot reach independently.
+
+See [Tailscale's Tailnet Lock recovery guidance](https://tailscale.com/docs/features/tailnet-lock)
+and [secure node state storage](https://tailscale.com/docs/features/secure-node-state-storage).
+
 ## Prepare before maintenance
 
 Use independent signers on separate machines with separate TPMs. Three gives
@@ -112,8 +173,5 @@ Keep default re-signing enabled. Verify the trusted key list and retire the
 obsolete device in the admin console. Preserve archives until verified.
 
 For suspected compromise, follow the [Tailnet Lock revocation procedure](https://tailscale.com/docs/features/tailnet-lock)
-instead of routine removal. If all trusted signers are lost, use a saved
-disablement secret via the admin console or contact Tailscale support if
-you escrowed one with them. Disabling removes Tailnet Lock protection.
-Verify devices before initializing again and saving new secrets. Without
-an available recovery path, centralized recovery may be impossible.
+instead of routine removal. If no trusted signer survives, see
+[the emergency options](#if-a-signer-is-lost).

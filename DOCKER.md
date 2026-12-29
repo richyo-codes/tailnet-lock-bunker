@@ -6,6 +6,52 @@ Run the commands from this repository. The shell launches one container per
 operation and handles local file redirection. No container needs a Docker
 socket, privileged mode, host networking, a TUN device or published ports.
 
+## Where Tailscale runs
+
+**Leave Tailscale off the Docker host.** Run `./container`, `./signer` or the
+TUI on the host. The commands below describe what runs inside the containers.
+They are not host setup instructions. A bare `tailscale` command on the host
+would normally target a different daemon and identity.
+
+The regular signer uses two executables from the pinned Tailscale image.
+`tailscaled` opens the TPM-sealed state, connects to the tailnet and performs
+Tailnet Lock operations. The `tailscale` CLI sends it requests over a Unix
+socket inside the container. The launcher stops the daemon on exit. The
+next invocation reuses the identity in the same Docker volume.
+
+### Docker command map
+
+The [signer launcher](signer) starts the daemon with
+`tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --encrypt-state=true --no-logs-no-support`.
+It waits for the socket, runs any enrollment step, then calls
+`tailscale wait --timeout=60s` before each lock command. The lock command
+has a separate 120-second limit.
+
+| Action | Commands inside the container |
+| --- | --- |
+| Enroll | `tailscale up --hostname=NAME --accept-dns=false --shields-up` with a 300-second limit, then wait and `tailscale lock status` |
+| Status, pending nodes, visible peers and trusted signers in the TUI | `tailscale lock status --json=1` supplies all four views |
+| Identity and preflight | `tailscale lock status --json=1` followed by offline parsing. Preflight also runs doctor first |
+| Regular lock operations | `tailscale lock` followed by the requested subcommand and arguments. The launcher accepts `status`, `log`, `sign`, `add`, `remove`, `init` and `revoke-keys` |
+| Doctor and post-restore check | With networking disabled, start `tailscaled` on a temporary copy under `/tmp/check` and poll `tailscale status --json`. This checks daemon startup, not online authorization |
+| Replacement recovery | Back up the original volume, then run the enrollment sequence on a fresh volume |
+
+**Renaming, reauthentication and replacement are separate operations.**
+The launchers accept `SIGNER_HOSTNAME` for enrollment. They do not provide
+a dedicated `tailscale set --hostname=NAME` action or pass `--force-reauth`
+to `tailscale up`. Running enrollment again may reuse an existing login.
+Avoid `recover` for a name change. It creates a separate identity.
+
+### Operations that use neither executable
+
+* Backup key generation, backup and archive extraction use local tools.
+  The subsequent restore check runs doctor as described above.
+* Bunker key initialization, public key display, request creation, signing
+  and verification use Go libraries directly.
+* Bunker relay and submit use Go's embedded `tsnet` client. These operations
+  **do go online** with a separate relay identity in `tailnet-lock-relay`.
+  The Docker Bunker image contains neither Tailscale executable.
+
 ## Build and check
 
 ```sh
