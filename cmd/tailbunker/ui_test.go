@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"tailscale.com/util/dnsname"
 )
 
 var node = "nodekey:" + strings.Repeat("1", 64)
@@ -157,5 +158,16 @@ func TestConfiguredName(t *testing.T) {
 	press(m, tea.KeyUp)
 	if m.input.Value() != "preferred" {
 		t.Fatal(m.input.Value())
+	}
+}
+
+func TestRegistrationNameVocabulary(t *testing.T) {
+	for _, adj := range adjectives {
+		for _, noun := range nouns {
+			name := adj + "-" + noun + "-999"
+			if err := dnsname.ValidLabel(name); err != nil {
+				t.Errorf("%q: %v", name, err)
+			}
+		}
 	}
 }
