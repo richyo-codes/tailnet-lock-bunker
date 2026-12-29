@@ -29,6 +29,64 @@ If a device or volume suddenly appears missing, check the Docker context,
 an empty volume to test recovery.** Docker can create a new volume with
 the old name. Stop writes and preserve any recoverable storage first.
 
+## If someone steals the volume
+
+**A copy of the regular signer volume alone should not let someone sign
+or impersonate the node on another machine.** This assumes the private
+keys were stored only in TPM-encrypted state and the attacker cannot use
+the original TPM or access a running signer. If you cannot establish
+those facts, treat the signing key as potentially compromised.
+
+| What the attacker has | Expected exposure | What to do |
+| --- | --- | --- |
+| Stock image or launcher alone | No signer identity is bundled. | Check whether any state, backups or credentials were taken separately. |
+| A copy of `tailnet-lock-state` | The sealed private keys should remain inaccessible. Files outside `tailscaled.state`, including lock history, may reveal public keys and trust changes. | Determine how the copy was obtained. Check for host or Docker access during the incident. |
+| The original TPM alone | The TPM cannot reconstruct missing state. | Secure remaining copies and assess whether the attacker could also obtain one. |
+| An encrypted `.tar.age` backup alone | The archive contents should remain private. The filename, size and timestamps may be visible. | Check that the corresponding private age identity was stored separately. |
+| Backup and matching private age identity | The attacker can read the archived volume. The inner TPM seal still protects the signer state. | Replace the backup recipient and make a fresh backup. Treat older archives as exposed. |
+| Usable state and access to the original TPM, including a stolen host with accessible storage | The attacker may be able to use the signer without knowing an operator password. | Treat the signing key as potentially compromised. |
+| Root or Docker control on the signer host, or permission to run arbitrary workloads with the signer volume and TPM | The attacker may operate the signer or obtain keys while they are in memory, even if the container was initially stopped. | Isolate the host and start revocation from independent trusted hardware. |
+| The plaintext Tailnet Lock private key | The attacker can produce signatures under that key without the volume or TPM. Trust in that key determines whether those signatures are accepted. | Start revocation immediately and review changes made during the exposure. |
+
+**A copy and write access have different consequences.** Someone who can
+modify storage may delete state or substitute an older copy. Keep a dated,
+off-host backup and an independent record of the expected signer. A passing
+recovery drill does not prove that the archive is current.
+
+For suspected signing-key exposure, follow Tailscale's
+[compromised signer revocation procedure](https://tailscale.com/docs/features/tailnet-lock#revoke-a-compromised-signing-node).
+Routine removal, deleting the container or changing the login does not
+resolve a copied signing key. Revocation can require multiple independent
+trusted signers. Check [emergency options](#if-a-signer-is-lost) if too
+few remain.
+
+These expectations apply to the regular signer. The [Bunker relay](BUNKER.md)
+stores ordinary node credentials separately. Treat a stolen relay volume
+as possible node impersonation and retire the affected relay. A relay
+configured without signing authority cannot issue new trusted signatures.
+
+## Human approval before signing
+
+1. Obtain the intended device's full node key and rotation key through
+   a trusted channel independent of the request. A hostname alone is
+   insufficient.
+2. Compare both keys with the TUI review screen. For a relay submission,
+   also verify the signer pin against your independent inventory.
+3. Cancel on any mismatch. Type `SIGN` or `SUBMIT` only for the operation
+   you reviewed.
+
+The TUI asks for confirmation to prevent operator mistakes. The regular
+`./signer sign` and `./container sign` commands do not require that TUI
+step. The TPM protects stored state and does not require a person to
+approve each signature. Neither a typed confirmation nor hardware
+attestation establishes human presence on a compromised host.
+
+If you need approval that survives a host compromise, the signing key
+must remain outside that host's control. A separate trusted device would
+need to display the exact operation and keys and enforce approval for
+that request. TailBunker does not currently enforce this for the regular
+signer. Do not grant signing authority to a host you cannot trust.
+
 ## What to preserve and protect
 
 | Item | What to keep and why |

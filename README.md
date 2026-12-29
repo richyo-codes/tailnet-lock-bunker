@@ -116,6 +116,13 @@ storage and networking disabled. Docker may pull the pinned image first.
 [which failures prevent signing](RECOVERY.md#can-i-still-sign) before
 pruning volumes, moving disks or updating firmware.
 
+If a volume or backup was copied, see [the theft scenarios and incident
+responses](RECOVERY.md#if-someone-steals-the-volume). The TUI's
+[human approval step](RECOVERY.md#human-approval-before-signing) helps
+catch mistakes. Anyone who controls the signer host may bypass it.
+The [roadmap](ROADMAP.md) describes planned independent approval for
+each signature.
+
 For a regular Docker signer, use **Encrypted backup** and **Restore backup**
 in the local TUI or follow the [Docker backup and restore steps](DOCKER.md#backup-restore-and-replacement).
 Test restoration offline on the original TPM. Keep another trusted signer

@@ -7,7 +7,7 @@ mkdir -p dist "$output/tailbunker/bunker"
 
 # Copy only the launchers, documentation and build inputs required by Docker.
 cp container signer maintenance.py container_tasks.py Dockerfile .dockerignore \
-    go.mod go.sum README.md DOCKER.md BUNKER.md RECOVERY.md "$output/tailbunker/"
+    go.mod go.sum README.md DOCKER.md BUNKER.md RECOVERY.md ROADMAP.md "$output/tailbunker/"
 cp bunker/main.go bunker/main_test.go "$output/tailbunker/bunker/"
 export CGO_ENABLED=0 GOOS=linux
 for arch in amd64 arm64; do
