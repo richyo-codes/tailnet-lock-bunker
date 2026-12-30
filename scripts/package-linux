@@ -3,11 +3,12 @@ set -euo pipefail
 version=${1:?expected an artifact version}
 output=$(mktemp -d)
 trap 'rm -rf "$output"' EXIT
-mkdir -p dist "$output/tailbunker/cmd/bunker" "$output/tailbunker/scripts"
+mkdir -p dist "$output/tailbunker/docs" "$output/tailbunker/cmd/bunker" "$output/tailbunker/scripts"
 
 # Copy only the launchers, documentation and build inputs required by Docker.
 cp container signer Dockerfile .dockerignore \
-    go.mod go.sum README.md DOCKER.md BUNKER.md RECOVERY.md ROADMAP.md "$output/tailbunker/"
+    go.mod go.sum README.md ROADMAP.md LICENSE "$output/tailbunker/"
+cp docs/DOCKER.md docs/BUNKER.md docs/RECOVERY.md "$output/tailbunker/docs/"
 cp cmd/bunker/main.go cmd/bunker/main_test.go "$output/tailbunker/cmd/bunker/"
 cp scripts/maintenance.py scripts/container_tasks.py "$output/tailbunker/scripts/"
 export CGO_ENABLED=0 GOOS=linux

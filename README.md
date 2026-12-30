@@ -1,21 +1,31 @@
-# On-demand Tailnet Lock signer
+# TailBunker
 
-Run one Tailnet Lock command per disposable container. The official Tailscale
-image is pinned by digest. The launcher starts tailscaled directly with mandatory
-TPM encryption, userspace networking and no published ports. Docker removes the
-container when the command exits. The named volume `tailnet-lock-state` persists
-the identity and Tailnet Lock history. No background service or restart policy
-is installed. **The Docker host needs neither the Tailscale CLI nor a
-running Tailscale service.** The device shown in the tailnet belongs to
-the signer. Its Tailscale name is independent of the host's OS name.
-See [where Tailscale runs](DOCKER.md#where-tailscale-runs) for the exact
-commands, including which operations use Go directly.
+**Approve devices with Tailnet Lock while keeping your Linux host off the
+tailnet.** TailBunker runs Tailscale in a disposable Docker container with
+its own signer identity. No host Tailscale installation is required.
+
+## Key features
+
+- **On-demand signing.** Start the signer for one operation. Docker removes
+  the container when it exits. No persistent Tailscale service or published ports.
+- **TPM 2.0 protection.** Store signer state in a persistent Docker volume.
+  The host TPM protects the key needed to decrypt it.
+- **Terminal review.** Inspect pending devices, compare node and rotation
+  keys, and confirm each signature from the [console](#terminal-console).
+- **Encrypted backups.** Save signer state and history with age. Restore on
+  the original TPM or [plan for replacement](docs/RECOVERY.md) if it fails.
+- **Experimental offline signing.** Exchange requests and signatures by
+  QR code or USB with a disconnected [signer](docs/BUNKER.md). Live relay
+  submission remains unverified.
+
+[First use](#first-use) · [Docker setup](docs/DOCKER.md) · [Recovery](docs/RECOVERY.md)
 
 ## Docker-only workflow
 
-See [Docker and TPM passthrough](DOCKER.md) to build the images and run
-signing, diagnostics, encrypted recovery and USB Bunker Mode without host Go,
-Python or age. Start with `./container build` and `./tests/test-container`.
+Run `./container build` to build the images. From a source checkout, run
+`./tests/test-container` to test them. Go, Python and age run inside the
+containers. See [where Tailscale runs](docs/DOCKER.md#where-tailscale-runs)
+for the commands each operation uses.
 
 ## Terminal console
 
@@ -112,19 +122,19 @@ storage and networking disabled. Docker may pull the pinned image first.
 ## Maintenance and recovery
 
 **The TPM alone cannot recover a deleted signer volume.** Review
-[what to preserve](RECOVERY.md#what-to-preserve-and-protect) and
-[which failures prevent signing](RECOVERY.md#can-i-still-sign) before
+[what to preserve](docs/RECOVERY.md#what-to-preserve-and-protect) and
+[which failures prevent signing](docs/RECOVERY.md#can-i-still-sign) before
 pruning volumes, moving disks or updating firmware.
 
 If a volume or backup was copied, see [the theft scenarios and incident
-responses](RECOVERY.md#if-someone-steals-the-volume). The TUI's
-[human approval step](RECOVERY.md#human-approval-before-signing) helps
+responses](docs/RECOVERY.md#if-someone-steals-the-volume). The TUI's
+[human approval step](docs/RECOVERY.md#human-approval-before-signing) helps
 catch mistakes. Anyone who controls the signer host may bypass it.
 The [roadmap](ROADMAP.md) describes planned independent approval for
 each signature.
 
 For a regular Docker signer, use **Encrypted backup** and **Restore backup**
-in the local TUI or follow the [Docker backup and restore steps](DOCKER.md#backup-restore-and-replacement).
+in the local TUI or follow the [Docker backup and restore steps](docs/DOCKER.md#backup-restore-and-replacement).
 Test restoration offline on the original TPM. Keep another trusted signer
 on separate hardware in case the TPM fails. These commands do not back up
 offline Bunker keys or relay state.
@@ -154,6 +164,6 @@ Docker. Never commit state directories, USB transfers, backups or credentials.
 
 ## Optional offline signing prototype
 
-[Bunker mode](BUNKER.md) carries a node approval request and native signature
+[Bunker mode](docs/BUNKER.md) carries a node approval request and native signature
 between machines over USB. It has a separate key and an experimental online
 relay. Live relay submission remains unverified. Keep this on a test tailnet.

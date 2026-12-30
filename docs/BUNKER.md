@@ -60,7 +60,7 @@ surviving signer. Never add its tlpub to the trusted signing keys.
 
 ## Terminal transfers
 
-Start the [console](README.md#terminal-console) with `-mode Relay` on the
+Start the [console](../README.md#terminal-console) with `-mode Relay` on the
 online host and `-mode Offline` on the disconnected host. Tab switches modes.
 The mode selector controls which commands are available. Keep the offline
 host physically disconnected. Prepare its Docker images before disconnecting.

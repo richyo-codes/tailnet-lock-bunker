@@ -5,7 +5,7 @@
 **Planned · Design and feasibility**
 An operator should be able to review and authorize one specific Tailnet
 Lock signature even if the machine requesting it is compromised.
-[Current confirmation prompts](RECOVERY.md#human-approval-before-signing)
+[Current confirmation prompts](docs/RECOVERY.md#human-approval-before-signing)
 help prevent mistakes. A host administrator can bypass them.
 
 ### 1. Choose where approval is enforced

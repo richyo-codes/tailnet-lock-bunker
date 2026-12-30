@@ -21,7 +21,7 @@ next invocation reuses the identity in the same Docker volume.
 
 ### Docker command map
 
-The [signer launcher](signer) starts the daemon with
+The [signer launcher](../signer) starts the daemon with
 `tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --encrypt-state=true --no-logs-no-support`.
 It waits for the socket, runs any enrollment step, then calls
 `tailscale wait --timeout=60s` before each lock command. The lock command
@@ -100,7 +100,7 @@ export SIGNER_HOSTNAME=example-signer
 ./container sign nodekey:... tlpub:...
 ```
 
-Follow [first use](README.md#first-use) to authorize this device. Preflight
+Follow [first use](../README.md#first-use) to authorize this device. Preflight
 expects a signed, trusted node and another listed signing key. Confirm the
 other signer works independently. All regular lock operations accept the
 same arguments as `./signer`. Existing installations reuse the same volume.
