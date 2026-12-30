@@ -15,7 +15,7 @@ commands, including which operations use Go directly.
 
 See [Docker and TPM passthrough](DOCKER.md) to build the images and run
 signing, diagnostics, encrypted recovery and USB Bunker Mode without host Go,
-Python or age. Start with `./container build` and `./test-container`.
+Python or age. Start with `./container build` and `./tests/test-container`.
 
 ## Terminal console
 
@@ -106,7 +106,7 @@ using another trusted node. [Secure node state storage](https://tailscale.com/do
 protects the state file at rest. It does not protect against a compromised
 host, Docker administrator or running process. Never share this volume with Caddy.
 
-Run `./test-offline` to test startup failures with a dummy device, temporary
+Run `./tests/test-offline` to test startup failures with a dummy device, temporary
 storage and networking disabled. Docker may pull the pinned image first.
 
 ## Maintenance and recovery
@@ -148,8 +148,8 @@ it on disposable infrastructure before relying on it for recovery.
 
 ## Local checks
 
-Run `shellcheck signer test-offline`, `./test-offline` and
-`python3 -B -m unittest -v`. Python tests use disposable age keys and mock
+Run `shellcheck signer tests/test-offline`, `./tests/test-offline` and
+`python3 -B -m unittest discover -s tests -v`. Python tests use disposable age keys and mock
 Docker. Never commit state directories, USB transfers, backups or credentials.
 
 ## Optional offline signing prototype

@@ -1,7 +1,7 @@
 #!/bin/sh
 # No TPM, real signer volumes or network connections required after build.
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 umask 077
 tmp=$(mktemp -d /dev/shm/lock-test.XXXXXXXX)
 trap 'rm -f "$tmp/key" "$tmp/archive" "$tmp/request" "$tmp/public"; rmdir "$tmp"' EXIT

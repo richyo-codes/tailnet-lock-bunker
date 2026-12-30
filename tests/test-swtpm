@@ -29,7 +29,7 @@ func open() (transport.TPMCloser, error) {
 
 
 def main():
-    os.chdir(Path(__file__).resolve().parent)
+    os.chdir(Path(__file__).resolve().parents[1])
     with tempfile.TemporaryDirectory(prefix="bunker-", dir="/tmp") as tmp:
         root = Path(tmp)
         for name in ("go.mod", "go.sum"):

@@ -58,8 +58,8 @@ Avoid `recover` for a name change. It creates a separate identity.
 docker context show
 ls -l /dev/tpmrm0
 ./container build
-./test-container
-./test-offline
+./tests/test-container
+./tests/test-offline
 ```
 
 Build on a connected machine of the target architecture. The launcher pulls

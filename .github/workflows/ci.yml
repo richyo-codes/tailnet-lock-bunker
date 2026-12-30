@@ -34,7 +34,7 @@ jobs:
           go test -mod=readonly ./...
           go vet -mod=readonly ./...
       - name: Create and reopen a key on a disposable TPM
-        run: ./test-swtpm
+        run: ./tests/test-swtpm
       - name: Package Linux binaries
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -69,10 +69,10 @@ jobs:
           sudo apt-get install -y age shellcheck
       - name: Check shell scripts and maintenance code
         run: |
-          shellcheck signer container test-container test-offline .github/package-linux
-          python3 -B -m unittest
+          shellcheck signer container tests/test-container tests/test-offline .github/package-linux
+          python3 -B -m unittest discover -s tests
       - name: Build and test container images
         run: |
           ./container build
-          ./test-container
-          ./test-offline
+          ./tests/test-container
+          ./tests/test-offline

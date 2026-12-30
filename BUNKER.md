@@ -128,7 +128,7 @@ For testing, `BUNKER_TEST_TPM=1 go test -count=1 ./bunker` opts into a real
 TPM round trip using a temporary key directory. Default Go tests require
 neither TPM access nor a live control plane.
 
-On Linux with Go, Python 3 and `swtpm` installed, run `./test-swtpm` to
+On Linux with Go, Python 3 and `swtpm` installed, run `./tests/test-swtpm` to
 exercise key creation, refusal to overwrite and reopening on a disposable
 TPM 2.0. CI runs this check before packaging. The test vendors dependencies
 in a temporary directory and replaces Tailscale's Linux device opener there
