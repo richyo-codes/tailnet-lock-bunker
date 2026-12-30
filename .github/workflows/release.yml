@@ -19,11 +19,56 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: bunker-linux-binaries
           path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: docker-*
+          merge-multiple: true
+          path: images
+      - name: Publish tested images to GitHub Container Registry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for arch in amd64 arm64; do
+            docker load -i "images/$arch.tar"
+          done
+          for target in tools bunker; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$target"
+            for arch in amd64 arm64; do
+              local_image="tailnet-lock-$target:$arch"
+              test "$(docker inspect --format '{{.Architecture}}' "$local_image")" = "$arch"
+              docker tag "$local_image" "$image:$RELEASE_TAG-$arch"
+              docker push --platform "linux/$arch" "$image:$RELEASE_TAG-$arch"
+            done
+            docker buildx imagetools create --tag "$image:$RELEASE_TAG" \
+              --metadata-file index.json "$image:$RELEASE_TAG-amd64" "$image:$RELEASE_TAG-arm64"
+            digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[a-f0-9]{64}$"))' index.json)
+            docker buildx imagetools inspect "$image@$digest" --raw |
+              jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]'
+            echo "$image@$digest" >> dist/IMAGES.txt
+          done
+      - name: Include pinned images in the console bundles
+        working-directory: dist
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          mkdir tailbunker
+          cp IMAGES.txt tailbunker/
+          for arch in amd64 arm64; do
+            archive="tailbunker-linux-$arch-$RELEASE_TAG.tar"
+            gunzip "$archive.gz"
+            tar -rf "$archive" tailbunker/IMAGES.txt
+            gzip "$archive"
+          done
       - name: Publish binaries and checksums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,6 +77,7 @@ jobs:
         working-directory: dist
         run: |
           assets=(
+            IMAGES.txt
             "tailnet-lock-bunker-linux-amd64-$RELEASE_TAG.tar.gz"
             "tailnet-lock-bunker-linux-arm64-$RELEASE_TAG.tar.gz"
             "tailbunker-linux-amd64-$RELEASE_TAG.tar.gz"
