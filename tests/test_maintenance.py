@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import maintenance as m
+from scripts import maintenance as m
 
 
 def archive(name="tailscaled.state", state=None):
@@ -53,7 +53,7 @@ class Maintenance(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.identity(st, "test", True)
 
-    @patch("maintenance.container")
+    @patch("scripts.maintenance.container")
     def test_backup(self, docker):
         docker.return_value = archive()
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,23 +66,23 @@ class Maintenance(unittest.TestCase):
                 m.backup("image","test",out,recipient)
             self.assertEqual(m.run("age","-d","-i",key,"--",out), archive())
 
-    @patch("maintenance.run", return_value=b"tailnet-lock-state-existing\n")
+    @patch("scripts.maintenance.run", return_value=b"tailnet-lock-state-existing\n")
     def test_refuse_existing(self, run):
         with self.assertRaises(ValueError):
             m.main("image","old",["restore","file","--identity","key","--new-volume","tailnet-lock-state-existing"])
         run.assert_called_once_with("docker","volume","ls","-q")
 
-    @patch("maintenance.run", return_value=b"")
-    @patch("maintenance.subprocess.run")
-    @patch("maintenance.backup", side_effect=ValueError("failed"))
+    @patch("scripts.maintenance.run", return_value=b"")
+    @patch("scripts.maintenance.subprocess.run")
+    @patch("scripts.maintenance.backup", side_effect=ValueError("failed"))
     def test_recovery_requires_backup(self, backup, launch, volumes):
         with self.assertRaises(ValueError):
             m.main("image","old",["recover","file","--recipient","recipient","--new-volume","tailnet-lock-state-new","--enroll"])
         launch.assert_not_called()
 
-    @patch("maintenance.doctor")
-    @patch("maintenance.container")
-    @patch("maintenance.run", side_effect=[b"old\n", archive()])
+    @patch("scripts.maintenance.doctor")
+    @patch("scripts.maintenance.container")
+    @patch("scripts.maintenance.run", side_effect=[b"old\n", archive()])
     def test_restore_targets_fresh_volume(self, run, docker, doctor):
         target = "tailnet-lock-state-new"
         m.main("image","old",["restore","file","--identity","key","--new-volume",target])
@@ -90,9 +90,9 @@ class Maintenance(unittest.TestCase):
         m.validate(docker.call_args.kwargs["data"])
         doctor.assert_called_once_with("image",target)
 
-    @patch("maintenance.run", return_value=b"old\n")
-    @patch("maintenance.subprocess.run")
-    @patch("maintenance.backup")
+    @patch("scripts.maintenance.run", return_value=b"old\n")
+    @patch("scripts.maintenance.subprocess.run")
+    @patch("scripts.maintenance.backup")
     @patch.dict("os.environ", clear=True)
     def test_recovery_target(self, backup, launch, volumes):
         target = "tailnet-lock-state-new"

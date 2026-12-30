@@ -34,8 +34,8 @@ def main():
         root = Path(tmp)
         for name in ("go.mod", "go.sum"):
             shutil.copyfile(name, root / name)
-        (root / "bunker").mkdir()
-        for source in Path("bunker").glob("*.go"):
+        (root / "cmd/bunker").mkdir(parents=True)
+        for source in Path("cmd/bunker").glob("*.go"):
             shutil.copyfile(source, root / source)
         subprocess.run(["go", "mod", "vendor"], cwd=root, check=True)
         transport = root / "vendor/tailscale.com/feature/tpm/tpm_linux.go"
@@ -58,7 +58,7 @@ def main():
                 raise SystemExit("Timed out waiting for swtpm")
             subprocess.run([
                 "go", "test", "-mod=vendor", "-count=1",
-                "-v", "-run", "^TestTPM$", "./bunker",
+                "-v", "-run", "^TestTPM$", "./cmd/bunker",
             ], cwd=root, check=True, env=dict(os.environ, BUNKER_TEST_TPM="1", BUNKER_TEST_SOCKET=str(socket)))
         finally:
             tpm.terminate()

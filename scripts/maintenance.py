@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tarfile
 
-SIGNER = Path(__file__).resolve().with_name("signer")
+SIGNER = Path(__file__).resolve().parents[1] / "signer"
 STATE = "tailscaled.state"
 
 

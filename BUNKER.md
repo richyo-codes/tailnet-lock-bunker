@@ -19,7 +19,7 @@ Verify the binary against a trusted build before running it offline.
 ```sh
 go mod verify
 go test ./...
-CGO_ENABLED=0 go build -o bin/bunker ./bunker
+CGO_ENABLED=0 go build -o bin/bunker ./cmd/bunker
 ```
 
 Keep the offline machine physically disconnected. Use a protected **local**
@@ -124,7 +124,7 @@ as reusable authorizations. The offline tool has no current trust or revocation
 information. It cannot perform live maintenance, removal or recovery. The
 Docker volume recovery commands apply only to the regular on-demand signer.
 
-For testing, `BUNKER_TEST_TPM=1 go test -count=1 ./bunker` opts into a real
+For testing, `BUNKER_TEST_TPM=1 go test -count=1 ./cmd/bunker` opts into a real
 TPM round trip using a temporary key directory. Default Go tests require
 neither TPM access nor a live control plane.
 
