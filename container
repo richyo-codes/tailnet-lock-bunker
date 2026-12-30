@@ -3,6 +3,7 @@
 set -eu
 umask 077
 root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+tailscale=tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
 tools=tailnet-lock-tools:local
 bunker=tailnet-lock-bunker:local
 state=${SIGNER_VOLUME:-tailnet-lock-state}
@@ -23,7 +24,9 @@ offline() {
 # Stage one file on local RAM-backed storage. Private SELinux relabeling
 # applies only to this temporary copy, never to the user's files or USB.
 stage_input() {
-    [ -f "$1" ] && [ ! -L "$1" ] || die "Expected a local regular file"
+    if [ ! -f "$1" ] || [ -L "$1" ]; then
+        die "Expected a local regular file"
+    fi
     staging=$(mktemp -d /dev/shm/lock-input.XXXXXXXX)
     trap 'rm -f "$staging/input"; rmdir "$staging"' EXIT
     trap 'exit 130' HUP INT TERM
@@ -53,10 +56,35 @@ fresh() {
 }
 
 case ${1:-} in
+    pull)
+        [ "$#" -eq 1 ] || die "Usage: ./container pull"
+        pins="$root/IMAGES.txt"
+        [ -f "$pins" ] || die "Missing IMAGES.txt from release. Use ./container build in a source checkout."
+        {
+            IFS= read -r tools_ref || die "Missing tools image"
+            IFS= read -r bunker_ref || die "Missing bunker image"
+            if IFS= read -r extra || [ -n "$extra" ]; then die "Unexpected entries in IMAGES.txt"; fi
+        } < "$pins"
+        printf '%s\n' "$tools_ref" | grep -Eq '^ghcr[.]io/[a-z0-9-]+/[a-z0-9_.-]+/tools@sha256:[a-f0-9]{64}$' ||
+            die "Invalid tools image pin"
+        prefix="${tools_ref%/tools@*}/bunker@"
+        digest=${bunker_ref#"$prefix"}
+        [ "$bunker_ref" = "$prefix$digest" ] || die "Unexpected bunker repository"
+        printf '%s\n' "$digest" | grep -Eq '^sha256:[a-f0-9]{64}$' || die "Invalid bunker image pin"
+        docker pull "$tailscale"
+        docker pull "$tools_ref"
+        docker pull "$bunker_ref"
+        docker tag "$tools_ref" "$tools"
+        docker tag "$bunker_ref" "$bunker" ;;
     build)
-        docker pull tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
-        docker build --target tools -t "$tools" "$root"
-        docker build --target bunker -t "$bunker" "$root" ;;
+        docker pull "$tailscale"
+        set --
+        if [ -n "${GITHUB_REPOSITORY:-}" ] && [ -n "${GITHUB_SHA:-}" ]; then
+            set -- --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+                --label "org.opencontainers.image.revision=$GITHUB_SHA"
+        fi
+        docker build "$@" --target tools -t "$tools" "$root"
+        docker build "$@" --target bunker -t "$bunker" "$root" ;;
     enroll|status|log|sign|add|remove|init|revoke-keys)
         exec "$root/signer" "$@" ;;
     doctor) doctor "$state" ;;
@@ -69,11 +97,14 @@ case ${1:-} in
         set -C
         offline --entrypoint age-keygen "$tools" > "$2" ;;
     backup)
-        [ "$#" -eq 4 ] && [ "$3" = --recipient ] || die "backup ARCHIVE --recipient AGE_PUBLIC_KEY"
+        if [ "$#" -ne 4 ] || [ "$3" != --recipient ]; then
+            die "backup ARCHIVE --recipient AGE_PUBLIC_KEY"
+        fi
         backup "$2" "$4" ;;
     restore)
-        [ "$#" -eq 6 ] && [ "$3" = --identity ] && [ "$5" = --new-volume ] ||
+        if [ "$#" -ne 6 ] || [ "$3" != --identity ] || [ "$5" != --new-volume ]; then
             die "restore ARCHIVE --identity KEYFILE --new-volume NAME"
+        fi
         fresh "$6"
         stage_input "$4" /recovery.key
         offline -i -v "$mount" --mount "type=volume,src=$6,dst=/state" \
@@ -81,8 +112,10 @@ case ${1:-} in
         doctor "$6"
         echo "To select the restored volume: export SIGNER_VOLUME=$6" ;;
     recover)
-        [ "$#" -eq 7 ] && [ "$3" = --recipient ] && [ "$5" = --new-volume ] && [ "$7" = --enroll ] ||
+        if [ "$#" -ne 7 ] || [ "$3" != --recipient ] ||
+            [ "$5" != --new-volume ] || [ "$7" != --enroll ]; then
             die "recover ARCHIVE --recipient AGE_PUBLIC_KEY --new-volume NAME --enroll"
+        fi
         fresh "$6"
         backup "$2" "$4"
         echo "Retaining original volume. To select replacement: export SIGNER_VOLUME=$6"
@@ -118,5 +151,5 @@ case ${1:-} in
                        "$bunker" relay /relay ;;
             *) die "bunker init | public | request | sign | verify | relay | submit" ;;
         esac ;;
-    *) die "Usage: ./container build | enroll | status | doctor | identity | preflight | keygen | backup | restore | recover | bunker ..." ;;
+    *) die "Usage: ./container build | pull | enroll | status | doctor | identity | preflight | keygen | backup | restore | recover | bunker ..." ;;
 esac

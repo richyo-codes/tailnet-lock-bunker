@@ -52,6 +52,39 @@ Avoid `recover` for a name change. It creates a separate identity.
   **do go online** with a separate relay identity in `tailnet-lock-relay`.
   The Docker Bunker image contains neither Tailscale executable.
 
+## Use release images
+
+On a connected Linux machine, verify the console archive against the
+release checksums and extract it. In the extracted `tailbunker` directory run
+
+```sh
+docker context show
+./container pull
+./tailbunker
+```
+
+The release workflow publishes two multi-architecture images to GitHub
+Container Registry for each validated `vMAJOR.MINOR.PATCH` tag. Both support
+Linux AMD64 and ARM64.
+
+| Image | Purpose |
+| --- | --- |
+| `ghcr.io/richyo-codes/tailnet-lock-bunker/tools` | Maintenance, diagnostics and encrypted backups |
+| `ghcr.io/richyo-codes/tailnet-lock-bunker/bunker` | Experimental Go signing and relay commands |
+
+The launcher pulls both images by the SHA-256 digests in the bundle's
+`IMAGES.txt`. It also pulls the pinned official Tailscale image for regular
+signing. After all downloads succeed, it tags the two project images locally
+with the same names as a source build. The Docker context shares those tags,
+so rerun `./container pull` when changing releases. Keep the verified launcher
+and image list together. For a disconnected signer, follow the
+[offline transfer steps](#experimental-usb-bunker-mode) instead.
+
+Maintainers should check both packages' visibility after the first release.
+[GitHub defaults new packages to private](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#pushing-container-images).
+Anonymous pulls require public package visibility. If a package requires
+authentication, sign in to GHCR or build locally.
+
 ## Build and check
 
 ```sh

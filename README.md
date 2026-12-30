@@ -1,36 +1,44 @@
 # TailBunker
 
-**Approve devices with Tailnet Lock while keeping your Linux host off the
-tailnet.** TailBunker runs Tailscale in a disposable Docker container with
-its own signer identity. No host Tailscale installation is required.
+**Limit exposure of your Tailnet Lock signing key.** Use a dedicated Linux
+machine to approve new nodes and keep signing authority off the
+always-connected devices you use every day.
+
+- **On-demand Docker signer.** The signer is an enrolled tailnet node with
+  its own identity. It connects only when you run a command. The host
+  needs no Tailscale installation or enrollment.
+- **Offline Bunker Mode (experimental).** The signing machine stays
+  disconnected and never joins the tailnet. A separate online node relays
+  signatures without holding the signing key. [Live relay submission is
+  still unverified](docs/BUNKER.md). Use this mode only on a test tailnet.
 
 ## Key features
 
-- **On-demand signing.** Start the signer for one operation. Docker removes
-  the container when it exits. No persistent Tailscale service or published ports.
+- **Disposable containers.** Docker removes the container after each
+  operation. No persistent Tailscale service or published ports.
 - **TPM 2.0 protection.** Store signer state in a persistent Docker volume.
   The host TPM protects the key needed to decrypt it.
 - **Terminal review.** Inspect pending devices, compare node and rotation
   keys, and confirm each signature from the [console](#terminal-console).
 - **Encrypted backups.** Save signer state and history with age. Restore on
   the original TPM or [plan for replacement](docs/RECOVERY.md) if it fails.
-- **Experimental offline signing.** Exchange requests and signatures by
-  QR code or USB with a disconnected [signer](docs/BUNKER.md). Live relay
-  submission remains unverified.
+- **QR and USB transfers.** Carry requests and signed responses between
+  the relay and the offline signer in Bunker Mode.
 
 [First use](#first-use) · [Docker setup](docs/DOCKER.md) · [Recovery](docs/RECOVERY.md)
 
 ## Docker-only workflow
 
-Run `./container build` to build the images. From a source checkout, run
-`./tests/test-container` to test them. Go, Python and age run inside the
-containers. See [where Tailscale runs](docs/DOCKER.md#where-tailscale-runs)
+From a verified Linux release bundle, run [`./container pull`](docs/DOCKER.md#use-release-images)
+to install the pinned images. From a source checkout, run `./container build`
+and `./tests/test-container`. Go, Python and age run inside the containers.
+See [where Tailscale runs](docs/DOCKER.md#where-tailscale-runs)
 for the commands each operation uses.
 
 ## Terminal console
 
 From a Linux release, extract `tailbunker-linux-ARCH-VERSION.tar.gz`, enter
-the `tailbunker` directory, run `./container build` and start `./tailbunker`.
+the `tailbunker` directory, run `./container pull` and start `./tailbunker`.
 Keep the launchers alongside the binary. For a source checkout, build
 the Docker images with `./container build`, then run
 `go run ./cmd/tailbunker -container ./container` from this checkout.
