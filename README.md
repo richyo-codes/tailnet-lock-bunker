@@ -1,39 +1,51 @@
 # Tailnet Lock Bunker
 
-**Limit exposure of your Tailnet Lock signing key.** Use a dedicated Linux
-machine to approve new nodes and keep signing authority off the
-always-connected devices you use every day.
+**Keep Tailnet Lock signing authority off your everyday devices.** Approve
+new devices from a dedicated Linux machine and limit how often your signing
+key is in use.
 
-- **On-demand Docker signer.** The signer is an enrolled tailnet node with
-  its own identity. It connects only when you run a command. The host
-  needs no Tailscale installation or enrollment.
-- **Offline Bunker Mode (experimental).** The signing machine stays
-  disconnected and never joins the tailnet. A separate online node relays
-  signatures without holding the signing key. [Live relay submission is
-  still unverified](docs/BUNKER.md). Use this mode only on a test tailnet.
+The signer joins your tailnet with its own identity. The host needs no
+Tailscale installation or enrollment. Each operation runs in a disposable
+Docker container. When it exits, Docker removes the container and keeps
+the signer’s TPM-protected state in a persistent volume.
 
-![Tailnet Lock Bunker demo showing the recovery menu and a simulated device approval](docs/terminal-demo.gif)
+[Install](#install) · [Register a signer](#first-use) · [Approve a device](#approve-a-device) · [Recovery](docs/RECOVERY.md)
+
+![Tailnet Lock Bunker showing the recovery menu, signer status and a simulated device approval](docs/terminal-demo.gif)
 
 ## Key features
 
-- **Disposable containers.** Docker removes the container after each
-  operation. No persistent Tailscale service or published ports.
-- **TPM 2.0 protection.** Store signer state in a persistent Docker volume.
-  The host TPM protects the key needed to decrypt it.
-- **Terminal review.** Inspect pending devices, compare node and rotation
-  keys, and confirm each signature from the [console](#terminal-console).
-- **Encrypted backups.** Save signer state and history with age. Restore on
-  the original TPM or [plan for replacement](docs/RECOVERY.md) if it fails.
-- **QR and USB transfers.** Carry requests and signed responses between
-  the relay and the offline signer in Bunker Mode.
+- **On-demand signing.** Run Tailscale only when needed, with no persistent
+  daemon or published ports on the host.
+- **Terminal review.** Check signer trust, inspect pending devices and
+  compare both public keys before confirming a signature.
+- **Encrypted backups.** Protect signer state and lock history with age.
+  Restore on the original TPM or [plan for a replacement](docs/RECOVERY.md#tpm-cleared-or-replaced).
+- **Experimental offline signing.** In [Bunker Mode](docs/BUNKER.md), the
+  signing machine never joins the tailnet. A separate online relay carries
+  requests and responses over QR or USB. Live relay submission is unverified.
+  Use this mode only on a test tailnet.
 
-[First use](#first-use) · [Docker setup](docs/DOCKER.md) · [Recovery](docs/RECOVERY.md)
+## Install
 
-## Linux packages
+For the regular signer, use a trusted Linux machine with a local Docker
+Engine and TPM 2.0. Check that Docker targets the intended host and that
+its TPM device exists.
 
-Choose the release file for your CPU (`amd64` for x86-64 or `arm64` for
-AArch64). Verify it against the release's `SHA256SUMS` before installing.
-Replace `VERSION` with the full tag including the leading `v`.
+```sh
+docker context show
+ls -l /dev/tpmrm0
+```
+
+Choose a [release](https://github.com/richyo-codes/tailnet-lock-bunker/releases)
+for your CPU. Use `amd64` for x86-64 or `arm64` for AArch64. The examples
+below use `amd64`. Replace `VERSION` with the full release tag, including
+the leading `v`. Verify downloads against the same release’s `SHA256SUMS`.
+
+### Linux packages
+
+Download the RPM or DEB and `IMAGES.txt` from the same release. Run the
+install command for your distribution.
 
 ```sh
 # Fedora or Red Hat Enterprise Linux
@@ -43,173 +55,185 @@ sudo dnf install ./tailbunker-linux-amd64-VERSION.rpm
 sudo apt install ./tailbunker-linux-amd64-VERSION.deb
 ```
 
-For Docker operations, download and verify `IMAGES.txt` from the same
-release. With a local Docker Engine running, use `tailbunker-container pull
-./IMAGES.txt` or build locally with `tailbunker-container build`. Start
-the console with `tailbunker`. The standalone offline CLI is
-`tailbunker-bunker`.
+Packages are unsigned. Fedora 45 can reject unsigned packages with direct
+`rpm -i`. Follow your site’s signing policy. Installation starts no service
+and performs no enrollment.
 
-Installation starts no service and performs no enrollment. Packages are
-unsigned. Use DNF on Fedora 45, where direct `rpm -i` can reject unsigned
-packages. Follow your site's package signing policy.
+Pull the pinned images and open the console.
 
-## Docker-only workflow
+```sh
+tailbunker-container pull ./IMAGES.txt
+tailbunker
+```
 
-From a verified Linux release bundle, run [`./container pull`](docs/DOCKER.md#use-release-images)
-to install the pinned images. From a source checkout, run `./container build`
-and `./tests/test-container`. Go, Python and age run inside the containers.
-See [where Tailscale runs](docs/DOCKER.md#where-tailscale-runs)
-for the commands each operation uses.
+To build images locally instead, run `tailbunker-container build`. The
+standalone offline CLI is `tailbunker-bunker`.
+
+### Linux archive
+
+The console archive includes `IMAGES.txt`. Keep the launchers and binary
+together in the extracted directory.
+
+```sh
+tar -xzf tailbunker-linux-amd64-VERSION.tar.gz
+cd tailbunker
+./container pull
+./tailbunker
+```
+
+### Source checkout
+
+Build the images locally. The last command requires Go to run the console.
+For a [Docker-only workflow](docs/DOCKER.md), use `./container` directly.
+
+```sh
+./container build
+./tests/test-container
+go run ./cmd/tailbunker -container ./container
+```
+
+## First use
+
+**Registration gives the signer a device identity. Granting signing
+authority is a separate step.** If you already enrolled this signer, open
+**Local → Lock status** before attempting registration again.
+
+1. Open **Local → Signer setup → Register signer**. Press ↓ for another
+   suggested name, ↑ to revisit one, or edit the name. Press Enter to
+   review, then type `ENROLL` and press Enter.
+2. Open the login URL in a trusted browser within five minutes. Complete
+   any required device approval. If Tailnet Lock is already enabled, have
+   an existing trusted signer verify and sign this new node.
+   If Tailnet Lock is off, follow [Tailscale’s initialization guide](https://tailscale.com/docs/features/tailnet-lock)
+   and include this signer during setup, then skip to step 4.
+3. Open **Local → Lock status**. Independently verify the full **Local
+   signing key** (`tlpub:…`). On an existing trusted signer, run
+   `tailscale lock add tlpub:…` with that verified key.
+4. Recheck **Lock status**. Confirm that **Lock enabled**, **Node signed**
+   and **Signer trusted** all show `true`.
+
+Keep an independent signer on separate hardware and store disablement
+secrets offline. Avoid ephemeral enrollment for a persistent signer.
+
+## Approve a device
+
+1. Open **Local → Pending approvals** and select the device. This list
+   includes filtered peers, which can have invalid signatures.
+2. Enter the rotation key. Compare the **full node key and rotation key**
+   with the requesting device through an independent channel. A familiar
+   hostname alone is insufficient.
+3. If both match, type `SIGN` and press Enter. Otherwise press Esc.
+4. Confirm access on the requesting device.
+
+Use **Local → Sign device** to enter both public keys manually.
 
 ## Terminal console
 
-From a Linux release, extract `tailbunker-linux-ARCH-VERSION.tar.gz`, enter
-the `tailbunker` directory, run `./container pull` and start `./tailbunker`.
-Keep the launchers alongside the binary. For a source checkout, build
-the Docker images with `./container build`, then run
-`go run ./cmd/tailbunker -container ./container` from this checkout.
+Opening the console starts no signer. Status and peer listings start a
+disposable signer on demand. Use ↑/↓ to select, Enter to open, Esc to go
+back, Tab to switch between **Local**, **Offline** and **Relay**, and q
+to quit from a menu.
 
-The console starts idle. Use ↑/↓ to select, Enter to open, Esc to go back
-one level, Tab to switch modes and q to quit from a menu.
-
-In **Local**, check lock status, review pending approvals or sign a device
-directly. The three submenus group less frequent operations.
-
-| Menu | Operations |
+| Local submenu | Operations |
 | --- | --- |
 | Devices & history | Trusted signers, signed devices, lock history and local audit history |
-| Signer setup | Registration and diagnostics |
-| Backup & recovery | Recovery preflight, encrypted backup, restore and replacement enrollment |
+| Signer setup | Register signer and diagnostics |
+| Backup & recovery | Recovery preflight, encrypted backup, restore backup and enroll replacement |
 
-Status and peer listings start a disposable signer on demand.
-**Pending approvals** lists filtered peers,
-which can include invalid signatures. Verify the complete node and rotation
-keys with the requesting device before typing `SIGN`.
+### Settings and audit log
 
-Registration and replacement enrollment suggest a name like
-`quiet-falcon-482`. Press ↓ for another suggestion or ↑ to revisit one.
-You can edit any name. Enter takes you to review. Set `SignerHostname`
-in the JSON file or export `SIGNER_HOSTNAME` to start with a preferred name.
-
-Pass `-config /path/to/settings.json` for persistent settings. For example,
+Create a settings file and pass `-config /path/to/settings.json` to load
+it at startup. Omit `SignerHostname` to start registration with a random name.
 
 ```json
 {
   "Mode": "Local",
-  "Container": "/opt/tailbunker/container",
+  "SignerHostname": "example-signer",
   "RelayHostname": "example-relay"
 }
 ```
 
-Use a trusted launcher path. The hostname environment variables override
-the file. The console records operations, outcomes and short node key
-fingerprints in `$XDG_STATE_HOME/tailbunker/audit.jsonl` (default
-`~/.local/state/tailbunker/audit.jsonl`). An interrupted operation can leave
-a start record without an outcome. Check current status before retrying.
+`SIGNER_HOSTNAME` and `RELAY_HOSTNAME` override the file. Names can contain
+up to 63 ASCII letters, digits or hyphens and must start and end with a
+letter or digit. The CLI defaults to `tailnet-lock-signer` for enrollment.
+Changing the name leaves the volume unchanged. If you override `Container`,
+use a trusted absolute launcher path.
 
-## First use
+The console records operations, outcomes and short node key fingerprints
+in `$XDG_STATE_HOME/tailbunker/audit.jsonl`, normally
+`~/.local/state/tailbunker/audit.jsonl`. An interrupted operation may leave
+a start record without an outcome. Check status before retrying.
 
-Use a trusted Linux Docker host with TPM 2.0 at `/dev/tpmrm0`. Check your Docker
-context first. The device and volume belong to the Docker daemon's host.
-Use the same host, TPM and volume for every session. Avoid ephemeral enrollment.
+## Command line
 
-```sh
-docker context show
-ls -l /dev/tpmrm0
-./signer enroll
-./signer status
-```
-
-To choose the Tailscale device name at enrollment, use
-`SIGNER_HOSTNAME=example-signer ./signer enroll` or
-`SIGNER_HOSTNAME=example-signer ./container enroll`. Recovery with `--enroll`
-also honors this setting. The default is `tailnet-lock-signer`.
-Use up to 63 ASCII letters, digits or hyphens, starting and ending with a
-letter or digit. The name is independent of the state volume.
-
-Open the login URL in a trusted browser. Enrollment allows five minutes.
-If your tailnet requires admin approval or already uses Tailnet Lock, approve
-the device and have an existing signer verify and sign its node key using the
-command provided in the admin console. Retry status after approval. To grant
-signing authority, verify this node's tlpub key from status out of band and run
-`tailscale lock add tlpub:...` on an existing trusted signer. Check status again.
-
-If Tailnet Lock is off, review the [initialization and recovery guide](https://tailscale.com/docs/features/tailnet-lock)
-before enabling it. Use independent signers and store disablement secrets offline.
-`./signer init` accepts the usual Tailscale lock init arguments. Enrollment alone
-does not enable Tailnet Lock.
-
-## Routine operation
+Use `tailbunker-container` after package installation or `./container`
+from the archive or source directory.
 
 ```sh
-./signer status
-./signer log
-# Substitute the verified public keys from the requesting device.
-./signer sign nodekey:... tlpub:...
+tailbunker-container status
+tailbunker-container log
+# Substitute independently verified public keys.
+tailbunker-container sign nodekey:... tlpub:...
 ```
 
-The wrapper also passes through add, remove and revoke-keys. Replace the
-`tailscale lock` prefix in the official CLI instructions with `./signer`.
-Keep secrets out of arguments, shell history and terminal recordings. Use
-this wrapper only for public-key operations. Docker logging is disabled.
-If interrupted, check `docker ps` and use `docker stop tailnet-lock-signer`
-if necessary. A fixed container name blocks simultaneous sessions.
-
-If status fails, check connectivity, node expiry, the Docker volume and TPM
-access before retrying enrollment. Never prune the volume or clear the TPM
-as a troubleshooting step. Losing either may require replacing this signer
-using another trusted node. [Secure node state storage](https://tailscale.com/docs/features/secure-node-state-storage)
-protects the state file at rest. It does not protect against a compromised
-host, Docker administrator or running process. Never share this volume with Caddy.
-
-Run `./tests/test-offline` to test startup failures with a dummy device, temporary
-storage and networking disabled. Docker may pull the pinned image first.
+For CLI enrollment, run `tailbunker-container enroll` and follow the same
+[authorization steps](#first-use). The launcher also supports `init`, `add`,
+`remove` and `revoke-keys`. Use only public keys in arguments. Keep secrets out of shell history and terminal
+recordings. See [where Tailscale runs](docs/DOCKER.md#where-tailscale-runs).
 
 ## Maintenance and recovery
 
-**The TPM alone cannot recover a deleted signer volume.** Review
-[what to preserve](docs/RECOVERY.md#what-to-preserve-and-protect) and
-[which failures prevent signing](docs/RECOVERY.md#can-i-still-sign) before
-pruning volumes, moving disks or updating firmware.
+**The TPM alone cannot recover a deleted signer volume.** Keep the original
+TPM and the `tailnet-lock-state` volume or a usable backup. Before firmware
+updates, disk changes or Docker cleanup, review
+[what to preserve](docs/RECOVERY.md#what-to-preserve-and-protect).
+Reserve the volume for this signer. Never share it with other services.
 
-If a volume or backup was copied, see [the theft scenarios and incident
-responses](docs/RECOVERY.md#if-someone-steals-the-volume). The TUI's
-[human approval step](docs/RECOVERY.md#human-approval-before-signing) helps
-catch mistakes. Anyone who controls the signer host may bypass it.
-The [roadmap](ROADMAP.md) describes planned independent approval for
-each signature.
+- Use **Local → Backup & recovery → Encrypted backup**. Test
+  [restoration](docs/DOCKER.md#backup-restore-and-replacement) offline on
+  the original TPM. Regular signer backups exclude offline keys and relay state.
+- If status fails, check connectivity, node expiry, the Docker context,
+  volume and TPM access. Never prune the volume or clear the TPM to
+  troubleshoot. After an interruption, check `docker ps` and stop
+  `tailnet-lock-signer` if needed. Only one session can use the signer at a time.
+- If a volume or backup was copied, follow the [incident response guide](docs/RECOVERY.md#if-someone-steals-the-volume).
+  TPM encryption protects state at rest. A compromised host or Docker
+  administrator can bypass [console confirmation](docs/RECOVERY.md#human-approval-before-signing).
+  The [roadmap](ROADMAP.md) covers independent human approval.
 
-For a regular Docker signer, use **Encrypted backup** and **Restore backup**
-under **Local → Backup & recovery** or follow the [Docker backup and restore steps](docs/DOCKER.md#backup-restore-and-replacement).
-Test restoration offline on the original TPM. Keep another trusted signer
-on separate hardware in case the TPM fails. These commands do not back up
-offline Bunker keys or relay state.
+<details>
+<summary>Direct signer maintenance commands</summary>
 
-Direct `./signer` maintenance uses Python 3.10+ and the standard library. Install age 1.3+
-for backups and restores. Routine signing only needs the shell script and Docker.
+From the archive or source directory, direct `./signer` maintenance
+requires Python 3.10+ and age 1.3+ for backups and restores. The
+`./container` workflow runs these tools inside Docker.
 
 | Command | Effect |
 | --- | --- |
-| `./signer doctor` | Open a copy of state with the TPM in a network-disabled container |
-| `./signer identity` | Print a public JSON inventory record from online status |
-| `./signer preflight` | Check the local TPM, online signing status and another listed signer |
-| `./signer backup` | Archive state and history with age encryption |
-| `./signer restore` | Populate a fresh volume and run offline diagnostics |
+| `./signer doctor` | Test a copy of sealed state offline |
+| `./signer identity` | Print a public JSON inventory record |
+| `./signer preflight` | Check the TPM, signing status and another listed signer |
+| `./signer backup` | Encrypt state and history |
+| `./signer restore` | Restore to a fresh volume and run diagnostics |
 | `./signer recover` | Archive the old volume and enroll a replacement with explicit consent |
 
-Use `--help` after a maintenance command for its arguments. The scripts assume a
-local Docker daemon and exclusive use of their named volumes. Never give
-untrusted users Docker access. This is an independent project. Review and test
-it on disposable infrastructure before relying on it for recovery.
+Append `--help` to a maintenance command for its arguments.
+
+</details>
 
 ## Local checks
 
-Run `shellcheck signer tests/test-offline`, `./tests/test-offline` and
-`python3 -B -m unittest discover -s tests -v`. Python tests use disposable age keys and mock
-Docker. Never commit state directories, USB transfers, backups or credentials.
+From a source checkout with Go, ShellCheck, Python, age and Docker installed,
+run the following checks. The container tests expect locally built images.
+Never commit signer state, transfers, backups or credentials.
 
-## Optional offline signing prototype
+```sh
+go test -mod=readonly ./...
+shellcheck signer container tests/test-container tests/test-offline scripts/package-linux
+python3 -B -m unittest discover -s tests -v
+./tests/test-container
+./tests/test-offline
+```
 
-[Bunker mode](docs/BUNKER.md) carries a node approval request and native signature
-between machines over USB. It has a separate key and an experimental online
-relay. Live relay submission remains unverified. Keep this on a test tailnet.
+This independent project is licensed under [AGPL-3.0-only](LICENSE).
+Test on disposable infrastructure before relying on it for recovery.
