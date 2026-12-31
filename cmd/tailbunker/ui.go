@@ -18,9 +18,15 @@ type workspace struct {
 	actions []action
 }
 
-var modes = []workspace{{"Local", local}, {"Offline", offline}, {"Relay", relay}}
+var modes = []workspace{
+	{"Local", local},
+	{"Offline", append(offline, history)},
+	{"Relay", append(relay, history)},
+}
 
 type model struct {
+	submenu                            string
+	parentCursor, menuCursor           int
 	suggestions                        nameHistory
 	cfg                                config
 	transfer                           string
@@ -49,11 +55,14 @@ func newModel(c config) *model {
 func (m *model) Init() tea.Cmd { return nil }
 func (m *model) mode() string  { return modes[m.tab].name }
 func (m *model) items() []action {
-	return append(append([]action{}, modes[m.tab].actions...), history)
+	if m.submenu != "" {
+		return localMenus[m.submenu]
+	}
+	return modes[m.tab].actions
 }
-func (m *model) home() {
+func (m *model) returnToMenu() {
 	m.page = "menu"
-	m.cursor, m.offset = 0, 0
+	m.cursor, m.offset = m.menuCursor, 0
 	m.values, m.peers = nil, nil
 	m.body, m.notice, m.typed = "", "", ""
 	m.input.Reset()
@@ -141,7 +150,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if k == "esc" {
-			m.home()
+			if m.page == "menu" {
+				if m.submenu != "" {
+					m.cursor, m.submenu = m.parentCursor, ""
+				}
+				return m, nil
+			}
+			m.returnToMenu()
 			return m, nil
 		}
 		if m.width < 42 || m.height < 14 {
@@ -165,13 +180,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						step = -1
 					}
 					m.tab = (m.tab + step + len(modes)) % len(modes)
-					m.home()
+					m.submenu, m.cursor = "", 0
 				}
 			case "enter":
 				if m.page == "peers" {
 					return m, m.begin(action{"sign", "Sign device", "Verify the selected node and enter its rotation key.", "SIGN", keys}, m.peers[m.cursor].NodeKey)
 				}
-				return m, m.begin(m.items()[m.cursor])
+				item := m.items()[m.cursor]
+				if _, ok := localMenus[item.id]; ok {
+					m.parentCursor, m.submenu, m.cursor = m.cursor, item.id, 0
+					return m, nil
+				}
+				m.menuCursor = m.cursor
+				return m, m.begin(item)
 			}
 		case "save":
 			if k == "enter" {
@@ -247,7 +268,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "pgup":
 				m.offset -= m.rows()
 			case "enter", "q":
-				m.home()
+				m.returnToMenu()
 			}
 		}
 	}
@@ -303,6 +324,13 @@ func (m *model) content() (string, string, string) {
 		items := m.items()
 		hint := items[min(m.cursor, len(items)-1)].hint
 		help := "↑↓ Select   Enter Open   Tab Mode   q Quit"
+		if m.submenu != "" {
+			title = local[m.parentCursor].title
+			help = "↑↓ Select   Enter Open   Esc Back   Tab Mode   q Quit"
+			if w < lipgloss.Width(help) {
+				help = "↑↓ Move  Enter Open  Esc Back"
+			}
+		}
 		if m.page == "peers" {
 			title = "Filtered peers"
 			items = nil
@@ -316,6 +344,9 @@ func (m *model) content() (string, string, string) {
 		var lines []string
 		for i := start; i < min(len(items), start+m.rows()); i++ {
 			label := ansi.Truncate(strings.ReplaceAll(clean(items[i].title), "\n", " "), w-5, "…")
+			if _, ok := localMenus[items[i].id]; ok {
+				label += "  ›"
+			}
 			line := "    " + label
 			if i == m.cursor {
 				line = selected.Width(w).Render("  › " + label)

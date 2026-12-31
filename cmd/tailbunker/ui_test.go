@@ -103,13 +103,12 @@ func TestRegistrationSuggestions(t *testing.T) {
 	for _, id := range []string{"enroll", "recover"} {
 		t.Run(id, func(t *testing.T) {
 			m := testModel(t)
-			for i, item := range m.items() {
-				if item.id == id {
-					m.cursor = i
-					break
-				}
+			if id == "recover" {
+				openItem(t, m, "recovery")
+			} else {
+				openItem(t, m, "setup")
 			}
-			press(m, tea.KeyEnter)
+			openItem(t, m, id)
 			if id == "recover" {
 				for _, value := range []string{"archive.age", "recipient", "tailnet-lock-state-new"} {
 					m.input.SetValue(value)
@@ -150,7 +149,8 @@ func TestRegistrationSuggestions(t *testing.T) {
 
 func TestConfiguredName(t *testing.T) {
 	m := newModel(config{Mode: "Local", SignerHostname: "preferred"})
-	m.begin(local[len(local)-1])
+	openItem(t, m, "setup")
+	openItem(t, m, "enroll")
 	if m.input.Value() != "preferred" {
 		t.Fatal(m.input.Value())
 	}
@@ -169,5 +169,81 @@ func TestRegistrationNameVocabulary(t *testing.T) {
 				t.Errorf("%q: %v", name, err)
 			}
 		}
+	}
+}
+
+func openItem(t *testing.T, m *model, id string) tea.Cmd {
+	t.Helper()
+	for range m.items() {
+		if m.items()[m.cursor].id == id {
+			return press(m, tea.KeyEnter)
+		}
+		press(m, tea.KeyDown)
+	}
+	t.Fatalf("missing menu item %q in %s/%s", id, m.mode(), m.submenu)
+	return nil
+}
+
+func TestLocalMenus(t *testing.T) {
+	m := testModel(t)
+	check := func(want string) {
+		t.Helper()
+		var ids []string
+		for _, item := range m.items() {
+			ids = append(ids, item.id)
+		}
+		if got := strings.Join(ids, " "); got != want {
+			t.Fatalf("got %s, want %s", got, want)
+		}
+	}
+	check("status pending sign inventory setup recovery")
+	for id, want := range map[string]string{
+		"inventory": "trusted visible log audit",
+		"setup":     "enroll doctor",
+		"recovery":  "preflight backup restore recover",
+	} {
+		if openItem(t, m, id) != nil || m.page != "menu" || m.cursor != 0 {
+			t.Fatalf("opening %s ran an operation", id)
+		}
+		check(want)
+		title, _, help := m.content()
+		if !strings.HasPrefix(title, local[m.parentCursor].title) || !strings.Contains(help, "Esc Back") {
+			t.Fatal(title, help)
+		}
+		press(m, tea.KeyEscape)
+		if m.submenu != "" || m.items()[m.cursor].id != id {
+			t.Fatalf("lost selection for %s", id)
+		}
+	}
+	openItem(t, m, "recovery")
+	openItem(t, m, "backup")
+	m.input.SetValue("private.age")
+	press(m, tea.KeyEscape)
+	if m.page != "menu" || m.items()[m.cursor].id != "backup" || m.input.Value() != "" {
+		t.Fatal("cancel lost menu or retained input")
+	}
+	press(m, tea.KeyTab)
+	check("offline-sign public init audit")
+	if m.cursor != 0 || m.mode() != "Offline" {
+		t.Fatal("mode switch kept submenu selection")
+	}
+	press(m, tea.KeyTab)
+	check("request verify submit relay audit")
+}
+
+func TestSubmenuOutputBack(t *testing.T) {
+	m := testModel(t)
+	openItem(t, m, "setup")
+	cmd := openItem(t, m, "doctor")
+	if cmd == nil {
+		t.Fatal("no diagnostic command")
+	}
+	m.Update(cmd())
+	if m.page != "output" || m.body != "doctor" {
+		t.Fatal(m.page, m.body)
+	}
+	press(m, tea.KeyEnter)
+	if m.page != "menu" || m.items()[m.cursor].id != "doctor" {
+		t.Fatal("lost diagnostics selection")
 	}
 }

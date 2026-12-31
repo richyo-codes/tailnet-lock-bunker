@@ -23,21 +23,35 @@ type action struct {
 const registrationName = "Registration name"
 
 var keys = []string{"Node key", "Rotation key"}
+var history = action{"audit", "Local audit history", "Inspect this console's operation history.", "", nil}
+
 var local = []action{
 	{"status", "Lock status", "Read the current identity and Tailnet Lock state.", "", nil},
 	{"pending", "Pending approvals", "Review peers filtered by Tailnet Lock.", "", nil},
 	{"sign", "Sign device", "Enter both independently verified public keys.", "SIGN", keys},
-	{"trusted", "Trusted signers", "List trusted public keys and their votes.", "", nil},
-	{"visible", "Signed devices", "List visible peers with valid signatures.", "", nil},
-	{"log", "Lock history", "Read the tailnet authority log.", "", nil},
-	{"doctor", "Diagnostics", "Reopen a copy of sealed state with networking disabled.", "", nil},
-	{"preflight", "Recovery preflight", "Check local state and whether another signer is listed.", "", nil},
-	{"backup", "Encrypted backup", "Save a new age archive of the current signer.", "BACKUP", []string{"New archive path", "Age recipient"}},
-	{"restore", "Restore backup", "Restore to a fresh tailnet-lock-state-NAME volume.", "RESTORE", []string{"Archive path", "Identity file", "New volume"}},
-	{"recover", "Enroll replacement", "Verify another signer first. Archive current state and enroll a new identity.", "RECOVER", []string{"New archive path", "Age recipient", "New volume", registrationName}},
-	{"enroll", "Register signer", "Start interactive Tailscale registration.", "ENROLL", []string{registrationName}},
+	{id: "inventory", title: "Devices & history", hint: "View trusted signers, signed devices and activity logs."},
+	{id: "setup", title: "Signer setup", hint: "Register a signer or run diagnostics."},
+	{id: "recovery", title: "Backup & recovery", hint: "Check recovery readiness, back up, restore or replace a signer."},
 }
-var history = action{"audit", "Local audit history", "Inspect this console's operation history.", "", nil}
+
+var localMenus = map[string][]action{
+	"inventory": {
+		{"trusted", "Trusted signers", "List trusted public keys and their votes.", "", nil},
+		{"visible", "Signed devices", "List visible peers with valid signatures.", "", nil},
+		{"log", "Lock history", "Read the tailnet authority log.", "", nil},
+		history,
+	},
+	"setup": {
+		{"enroll", "Register signer", "Start interactive Tailscale registration.", "ENROLL", []string{registrationName}},
+		{"doctor", "Diagnostics", "Reopen a copy of sealed state with networking disabled.", "", nil},
+	},
+	"recovery": {
+		{"preflight", "Recovery preflight", "Check local state and whether another signer is listed.", "", nil},
+		{"backup", "Encrypted backup", "Save a new age archive of the current signer.", "BACKUP", []string{"New archive path", "Age recipient"}},
+		{"restore", "Restore backup", "Restore to a fresh tailnet-lock-state-NAME volume.", "RESTORE", []string{"Archive path", "Identity file", "New volume"}},
+		{"recover", "Enroll replacement", "Verify another signer first. Archive current state and enroll a new identity.", "RECOVER", []string{"New archive path", "Age recipient", "New volume", registrationName}},
+	},
+}
 
 type peer struct{ DNSName, NodeKey string }
 type inventory struct {

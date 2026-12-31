@@ -68,9 +68,21 @@ the `tailbunker` directory, run `./container pull` and start `./tailbunker`.
 Keep the launchers alongside the binary. For a source checkout, build
 the Docker images with `./container build`, then run
 `go run ./cmd/tailbunker -container ./container` from this checkout.
-The console starts idle. Move with ↑/↓, press Enter to open an operation,
-Esc to cancel or return, and q at the menu to quit. Status and peer listings
-start a disposable signer on demand. Pending approvals lists filtered peers,
+
+The console starts idle. Use ↑/↓ to select, Enter to open, Esc to go back
+one level, Tab to switch modes and q to quit from a menu.
+
+In **Local**, check lock status, review pending approvals or sign a device
+directly. The three submenus group less frequent operations.
+
+| Menu | Operations |
+| --- | --- |
+| Devices & history | Trusted signers, signed devices, lock history and local audit history |
+| Signer setup | Registration and diagnostics |
+| Backup & recovery | Recovery preflight, encrypted backup, restore and replacement enrollment |
+
+Status and peer listings start a disposable signer on demand.
+**Pending approvals** lists filtered peers,
 which can include invalid signatures. Verify the complete node and rotation
 keys with the requesting device before typing `SIGN`.
 
@@ -168,7 +180,7 @@ The [roadmap](ROADMAP.md) describes planned independent approval for
 each signature.
 
 For a regular Docker signer, use **Encrypted backup** and **Restore backup**
-in the local TUI or follow the [Docker backup and restore steps](docs/DOCKER.md#backup-restore-and-replacement).
+under **Local → Backup & recovery** or follow the [Docker backup and restore steps](docs/DOCKER.md#backup-restore-and-replacement).
 Test restoration offline on the original TPM. Keep another trusted signer
 on separate hardware in case the TPM fails. These commands do not back up
 offline Bunker keys or relay state.
