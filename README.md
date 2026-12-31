@@ -12,6 +12,8 @@ always-connected devices you use every day.
   signatures without holding the signing key. [Live relay submission is
   still unverified](docs/BUNKER.md). Use this mode only on a test tailnet.
 
+![Simulated session showing signer trust, pending devices and key review before approval](docs/terminal-demo.gif)
+
 ## Key features
 
 - **Disposable containers.** Docker removes the container after each
