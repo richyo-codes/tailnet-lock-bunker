@@ -1,0 +1,26 @@
+name: tailbunker
+arch: ${GOARCH}
+platform: linux
+version: ${PACKAGE_VERSION}
+version_schema: none
+release: "1"
+maintainer: Richard Young <code@richyoung.ca>
+description: |
+  On-demand Tailnet Lock console and offline signing tools.
+  Local signer operations require Docker and a TPM 2.0 device.
+license: AGPL-3.0-only
+section: utils
+priority: optional
+contents:
+  - src: ./tailbunker
+    dst: /usr/lib/tailbunker
+    type: tree
+  - src: ../lib/tailbunker/tailbunker
+    dst: /usr/bin/tailbunker
+    type: symlink
+  - src: ./bunker
+    dst: /usr/bin/tailbunker-bunker
+  - src: ./tailbunker-container
+    dst: /usr/bin/tailbunker-container
+  - src: ./LICENSE
+    dst: /usr/share/licenses/tailbunker/LICENSE

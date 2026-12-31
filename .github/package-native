@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+version=${1:?expected archive version}
+if [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    PACKAGE_VERSION=${version#v}
+else
+    PACKAGE_VERSION="0.0.0~dev.$(git log -1 --format=%ct).$(git rev-parse --short HEAD)"
+fi
+export PACKAGE_VERSION
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for arch in amd64 arm64; do
+    export GOARCH="$arch"
+    stage="$work/$arch"
+    mkdir "$stage"
+    cp LICENSE .github/{nfpm.yaml,tailbunker-container} "$stage/"
+    tar -C "$stage" -xzf "dist/tailbunker-linux-$arch-$version.tar.gz"
+    tar -C "$stage" -xzf "dist/tailnet-lock-bunker-linux-$arch-$version.tar.gz"
+    machine="Advanced Micro Devices X86-64"
+    if [[ $arch == arm64 ]]; then machine=AArch64; fi
+    for binary in "$stage/bunker" "$stage/tailbunker/tailbunker"; do
+        LC_ALL=C readelf -h "$binary" | grep -Fq "$machine"
+    done
+    for format in deb rpm; do
+        package="$PWD/dist/tailbunker-linux-$arch-$version.$format"
+        (cd "$stage" && nfpm package --packager "$format" --target "$package")
+        root="$stage/$format"
+        mkdir "$root"
+        if [[ $format == deb ]]; then
+            test "$(dpkg-deb -f "$package" Architecture)" = "$arch"
+            test "$(dpkg-deb -f "$package" Version)" = "$PACKAGE_VERSION-1"
+            dpkg-deb -x "$package" "$root"
+        else
+            rpmarch=x86_64
+            if [[ $arch == arm64 ]]; then rpmarch=aarch64; fi
+            test "$(rpm -qp --qf '%{ARCH} %{VERSION}-%{RELEASE}' "$package")" = "$rpmarch $PACKAGE_VERSION-1"
+            rpm2cpio "$package" | (cd "$root" && cpio -idm --quiet)
+        fi
+        diff -r "$stage/tailbunker" "$root/usr/lib/tailbunker"
+        cmp "$stage/bunker" "$root/usr/bin/tailbunker-bunker"
+        for command in tailbunker tailbunker-container tailbunker-bunker; do
+            test -x "$root/usr/bin/$command"
+        done
+        test -x "$root/usr/lib/tailbunker/container"
+        test -x "$root/usr/lib/tailbunker/signer"
+        if [[ $arch == amd64 ]]; then
+            "$root/usr/bin/tailbunker" -help
+            "$root/usr/bin/tailbunker-bunker" request "nodekey:$(printf '%064d' 1)" "tlpub:$(printf '%064d' 2)"
+        fi
+    done
+done

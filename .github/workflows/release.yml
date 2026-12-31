@@ -69,7 +69,7 @@ jobs:
             tar -rf "$archive" tailbunker/IMAGES.txt
             gzip "$archive"
           done
-      - name: Publish binaries and checksums
+      - name: Publish archives, native packages and checksums
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -77,6 +77,10 @@ jobs:
         working-directory: dist
         run: |
           assets=(
+            "tailbunker-linux-amd64-$RELEASE_TAG.rpm"
+            "tailbunker-linux-arm64-$RELEASE_TAG.rpm"
+            "tailbunker-linux-amd64-$RELEASE_TAG.deb"
+            "tailbunker-linux-arm64-$RELEASE_TAG.deb"
             IMAGES.txt
             "tailnet-lock-bunker-linux-amd64-$RELEASE_TAG.tar.gz"
             "tailnet-lock-bunker-linux-arm64-$RELEASE_TAG.tar.gz"

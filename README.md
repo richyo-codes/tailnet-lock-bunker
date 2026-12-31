@@ -27,6 +27,30 @@ always-connected devices you use every day.
 
 [First use](#first-use) · [Docker setup](docs/DOCKER.md) · [Recovery](docs/RECOVERY.md)
 
+## Linux packages
+
+Choose the release file for your CPU (`amd64` for x86-64 or `arm64` for
+AArch64). Verify it against the release's `SHA256SUMS` before installing.
+Replace `VERSION` with the full tag including the leading `v`.
+
+```sh
+# Fedora or Red Hat Enterprise Linux
+sudo dnf install ./tailbunker-linux-amd64-VERSION.rpm
+
+# Debian
+sudo apt install ./tailbunker-linux-amd64-VERSION.deb
+```
+
+For Docker operations, download and verify `IMAGES.txt` from the same
+release. With a local Docker Engine running, use `tailbunker-container pull
+./IMAGES.txt` or build locally with `tailbunker-container build`. Start
+the console with `tailbunker`. The standalone offline CLI is
+`tailbunker-bunker`.
+
+Installation starts no service and performs no enrollment. Packages are
+unsigned. Use DNF on Fedora 45, where direct `rpm -i` can reject unsigned
+packages. Follow your site's package signing policy.
+
 ## Docker-only workflow
 
 From a verified Linux release bundle, run [`./container pull`](docs/DOCKER.md#use-release-images)
