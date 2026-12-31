@@ -1,4 +1,4 @@
-# TailBunker roadmap
+# Tailnet Lock Bunker roadmap
 
 ## Independent human approval for each signature
 

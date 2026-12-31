@@ -84,7 +84,7 @@ attestation establishes human presence on a compromised host.
 If you need approval that survives a host compromise, the signing key
 must remain outside that host's control. A separate trusted device would
 need to display the exact operation and keys and enforce approval for
-that request. TailBunker does not currently enforce this for the regular
+that request. Tailnet Lock Bunker does not currently enforce this for the regular
 signer. Do not grant signing authority to a host you cannot trust.
 
 ## What to preserve and protect

@@ -247,3 +247,14 @@ func TestSubmenuOutputBack(t *testing.T) {
 		t.Fatal("lost diagnostics selection")
 	}
 }
+
+func TestCompactHeader(t *testing.T) {
+	for _, mode := range modes {
+		m := newModel(config{Mode: mode.name})
+		m.Update(tea.WindowSizeMsg{Width: 42, Height: 14})
+		header, _, _ := strings.Cut(m.View().Content, "\n")
+		if !strings.Contains(header, appName) || !strings.Contains(header, mode.name) {
+			t.Fatalf("missing app name or active mode in %q", header)
+		}
+	}
+}

@@ -1,4 +1,4 @@
-// TailBunker is an operator console. Opening it never starts a signer.
+// Tailnet Lock Bunker is an operator console. Opening it never starts a signer.
 package main
 
 import (

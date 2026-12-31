@@ -6,7 +6,7 @@ version_schema: none
 release: "1"
 maintainer: Richard Young <code@richyoung.ca>
 description: |
-  On-demand Tailnet Lock console and offline signing tools.
+  Tailnet Lock Bunker console and offline signing tools.
   Local signer operations require Docker and a TPM 2.0 device.
 license: AGPL-3.0-only
 section: utils

@@ -1,4 +1,4 @@
-# TailBunker
+# Tailnet Lock Bunker
 
 **Limit exposure of your Tailnet Lock signing key.** Use a dedicated Linux
 machine to approve new nodes and keep signing authority off the
@@ -12,7 +12,7 @@ always-connected devices you use every day.
   signatures without holding the signing key. [Live relay submission is
   still unverified](docs/BUNKER.md). Use this mode only on a test tailnet.
 
-![Simulated session showing signer trust, pending devices and key review before approval](docs/terminal-demo.gif)
+![Tailnet Lock Bunker demo showing the recovery menu and a simulated device approval](docs/terminal-demo.gif)
 
 ## Key features
 

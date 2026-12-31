@@ -13,6 +13,8 @@ import (
 	"tailscale.com/util/dnsname"
 )
 
+const appName = "Tailnet Lock Bunker"
+
 type workspace struct {
 	name    string
 	actions []action
@@ -393,9 +395,9 @@ func (m *model) View() tea.View {
 		}
 		tabs = append(tabs, label)
 	}
-	header := accent.Render("◆ TailBunker") + "    " + strings.Join(tabs, "   ")
+	header := accent.Render("◆ "+appName) + "    " + strings.Join(tabs, "   ")
 	if lipgloss.Width(header) > w {
-		header = accent.Render("◆ TailBunker   " + m.mode())
+		header = accent.Render("◆ " + appName + "   " + m.mode())
 	}
 	rule := muted.Render(strings.Repeat("─", w))
 	lines := []string{header, muted.Render(ansi.Truncate(clean(m.target()), w, "…")), rule, accent.Render(title), "", body}
