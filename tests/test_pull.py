@@ -23,10 +23,10 @@ class Pull(unittest.TestCase):
         docker.write_text('#!/bin/sh\necho "$*" >> "$LOG"\n[ "$2" != "$FAIL" ]\n')
         docker.chmod(0o700)
 
-    def invoke(self, pins, fail=""):
+    def invoke(self, pins, fail="", args=()):
         if pins is not None:
             (self.root / "IMAGES.txt").write_text(pins)
-        return subprocess.run([self.launcher, "pull"], capture_output=True,
+        return subprocess.run([self.launcher, "pull", *args], capture_output=True,
                               env=dict(os.environ, PATH=f"{self.root}:/usr/bin:/bin",
                                        LOG=str(self.log), FAIL=fail)).returncode
 
@@ -39,6 +39,17 @@ class Pull(unittest.TestCase):
             f"tag {TOOLS} tailnet-lock-tools:local",
             f"tag {BUNKER} tailnet-lock-bunker:local",
         ])
+
+    def test_package_uses_explicit_pins(self):
+        pins = self.root / "downloaded pins.txt"
+        pins.write_text(f"{TOOLS}\n{BUNKER}\n")
+        self.assertEqual(self.invoke(None, args=[pins]), 0)
+        self.assertIn(f"pull {BUNKER}", self.log.read_text())
+        self.log.write_text("")
+        pins.write_text("invalid\n")
+        self.assertNotEqual(self.invoke(None, args=[pins]), 0)
+        self.assertNotEqual(self.invoke(None, args=[pins, pins]), 0)
+        self.assertEqual(self.log.read_text(), "")
 
     def test_reject_before_docker(self):
         for pins in (None, TOOLS + "\n", f"{BUNKER}\n{TOOLS}\n",
